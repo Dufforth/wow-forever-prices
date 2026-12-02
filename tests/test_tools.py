@@ -37,6 +37,17 @@ class AddonZipTests(unittest.TestCase):
             self.assertTrue((Path(folder) / latest["file"]).exists())
             self.assertTrue((Path(folder) / f"{NAME}.zip").exists())
 
+    def test_download_and_a_pc_without_the_sources_get_the_empty_spot_list(self):
+        stub = (ROOT / "addon" / "MiningData.stub.lua").read_bytes()
+        with tempfile.TemporaryDirectory() as folder:
+            with zipfile.ZipFile(build_addon_zip.build(folder)) as archive:
+                self.assertEqual(archive.read(f"{NAME}/MiningData.lua"), stub)
+            target = Path(folder) / "game"
+            target.mkdir()
+            why = install_addon.mining_data(target, target, sources=target / "none")
+            self.assertIn("Wowhead", why)
+            self.assertEqual((target / "MiningData.lua").read_bytes(), stub)
+
     def test_toc_has_the_new_name_and_saves_under_it(self):
         toc = (ROOT / f"addon/{NAME}/{NAME}.toc").read_text(encoding="utf-8")
         self.assertRegex(toc, r"(?m)^## Title: Dufforth Tweaks Helper\s*$")
@@ -59,6 +70,8 @@ class AddonPriceTests(unittest.TestCase):
     def test_keeps_listed_wanted_items_only_and_writes_lua(self):
         items = {"10940": [80, 95, 10, 0, 0, 0], "10938": [100, None, 3, 0, 0, 0], "11083": [500, 540, 0, 0, 0, 0], "2589": [10, 12, 99, 0, 0, 0]}
         self.assertEqual(build_addon_prices.prices_for(items, [10940, 10938, 11083]), {10940: 95, 10938: 100})
+        self.assertEqual(build_addon_prices.sold_for({"7": [9, 9, 1, 1, 6, 4, 50], "8": [1, 1, 1]}, [7, 8]), {7: (50, 4)})
+        self.assertIn("[7]={50,4}", build_addon_prices.lua({}, 1, sold={"forever.normal.horde.us": {7: (50, 4)}}))
         text = build_addon_prices.lua({"forever.normal.horde.us": {10940: 95}, "forever.rp.horde.us": {}}, 123)
         self.assertIn('DufforthTweaksHelperPrices = { at = 123,', text)
         self.assertIn('["forever.normal.horde.us"] = { [10940]=95 },', text)
@@ -254,7 +267,7 @@ class CheckTargetsTest(unittest.TestCase):
     def test_changed_files_pick_their_tests(self):
         sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
         from check import targets
-        self.assertEqual(targets(["addon/DufforthTweaksHelper/GuideUI.lua"]), ["guide_sim", "rxp_sim", "rxp_parity_sim"])  # Guide* files also run the RestedXP step engine sim
+        self.assertEqual(targets(["addon/DufforthTweaksHelper/GuideUI.lua"]), ["guide_sim", "guide_box_sim", "rxp_sim", "rxp_parity_sim", "rxp_same_view_sim"])  # Guide* files also run the RestedXP step engine sim
         self.assertEqual(targets(["catalog/route_planner.py", "tests/addon/gear_sim.py"]), ["test_route_planner", "gear_sim"])
         self.assertEqual(targets(["addon/DufforthTweaksHelper/Prices.lua"]), ["full_load_sim"], "unknown addon file: load everything")
         self.assertEqual(targets(["README.md"]), [])

@@ -3,6 +3,7 @@
     python tests/addon/menu_sim.py
 """
 import os
+from parts import names, expand
 import sys
 import lupa.lua51 as L
 
@@ -115,7 +116,7 @@ lua.execute(MOCK)
 rawget_w = None
 lua.execute("GetRealmName = function() return 'Realm 4' end; UnitFactionGroup = function() return 'Horde' end")
 lua.execute("UnitClass = function() return 'Warrior', 'WARRIOR' end; UnitLevel = function() return 30 end")
-for name in ("Core.lua", "Disenchant.lua", "AutoDisenchant.lua", "Crafting.lua", "Leveling.lua", "Warrior.lua", "ConsumablesData.lua", "Consumables.lua", "GearData.lua", "Gear.lua", "LevelLog.lua", "Rested.lua", "Menu.lua"):
+for name in expand(("Core.lua", "Disenchant.lua", "AutoDisenchant.lua", "Crafting.lua", "Leveling.lua", "Warrior.lua", "ConsumablesData.lua", "Consumables.lua", "GearData.lua", "Gear.lua", "LevelLog.lua", "Rested.lua", "Cooldowns.lua", "MenuKit.lua", "MenuDisenchant.lua", "MenuMacros.lua", "MenuClass.lua", "MenuMinimap.lua", "Menu.lua")):
     lua.execute(source(name))
 g = lua.globals()
 rawget_w = lua.eval("function(f) return rawget(f, 'width') end")
@@ -294,7 +295,7 @@ check("the Leveling log view has a Clear button with the count", len(clear) == 1
 # Rested XP of your alts in the main window (user: "where is the track of the experience reste from my alts").
 lua.execute("""
 DufforthTweaksHelperDB.rested = { chars = {
-  ["Player-1-AAA"] = { name = "Cobid", level = 32, max = 54500, rested = 35660, resting = true, at = time() - 3600, class = "DRUID" },
+  ["Player-1-AAA"] = { name = "Testalt", level = 32, max = 54500, rested = 35660, resting = true, at = time() - 3600, class = "DRUID" },
 } }
 """)
 # Its own tab now (user: "i want to see all my alts reste experience amount in a tab").
@@ -304,11 +305,11 @@ g.DufforthTweaksHelperMenu_Toggle("disenchant"); g.DufforthTweaksHelperMenu_Togg
 check("/dth alts opens the Alts tab", g.DufforthTweaksHelperDB.menuTab == "Alts")
 shown_now = lua.eval("function(f) local p = f; while p do if rawget(p, 'shown') == false then return false end; p = rawget(p, 'parent') end; return true end")
 texts = [f.text for f in g.ALL.values() if isinstance(f.text, str) and shown_now(f)]
-check("the Alts tab has the column titles", all(t in texts for t in ("Character", "Lvl", "Rested XP", "Reaches", "Resting", "Full in")),
+check("the Alts tab has the column titles", all(t in texts for t in ("Character", "Lvl", "Rested", "Worth", "Where", "Full in")),
       [t for t in texts if len(t) < 14][:30])
-check("the Alts tab lists the alt by name and level", "Cobid" in texts and "32" in texts, [t for t in texts if "Cobid" in t])
-check("the Alts tab shows the alt's rested amount", any(t.startswith("36,") and "%)" in t for t in texts), [t for t in texts if "%)" in t])
-check("the Alts tab legend says what the marks mean", any("Red = full" in t for t in texts))
+check("the Alts tab lists the alt by name and level", "Testalt" in texts and "32" in texts, [t for t in texts if "Testalt" in t])
+check("the Alts tab shows the alt's rested amount", any(t.startswith("36.") and t.endswith("k") for t in texts), [t for t in texts if len(t) < 8])
+check("the Alts tab legend says what the marks mean", any("Red: full" in t for t in texts))
 rested_btn = [f for f in g.ALL.values() if f.kind == "Button" and f.text == "Rested"]
 check("the class tab has no Rested view any more (moved to Alts)", len(rested_btn) == 0, len(rested_btn))
 
@@ -373,7 +374,7 @@ g.DufforthTweaksHelperMenu_Toggle("leveling"); g.DufforthTweaksHelperMenu_Toggle
 check("Enchanting: view buttons and the list section come back", first_with_text("Craft to disenchant").shown is True
       and first_with_text("Open disenchant list").parent.shown is True)
 check("Enchanting learned: the tab comes back", "Disenchant" in tabs(), tabs())
-check("the minimap button is the round guide icon (user)", 'GuideIcon" -- the round guide icon' in source("Menu.lua"))
+check("the minimap button is the round guide icon (user)", 'GuideIcon" -- the round guide icon' in source("MenuMinimap.lua"))
 
 
 # Find a checkbox by the label next to it: labels are font strings created right after their box.
@@ -405,6 +406,17 @@ g.DufforthTweaksHelperDB.autoScan = False
 core.scripts.OnEvent(core, "ADDON_LOADED", "DufforthTweaksHelper")
 check("old scan data is dropped on load", g.DufforthTweaksHelperDB.scans is None and g.DufforthTweaksHelperDB.autoScan is None)
 check("market name for a normal Horde realm", g.DufforthTweaksHelper.MarketName() == "forever.normal.horde.us")
+# The real MarketName (stubbed above), in its own runtime: the game's ruleset decides, not the realm's name.
+import re as _re
+core_src = open("addon/DufforthTweaksHelper/Core.lua", encoding="utf-8").read() if os.path.exists("addon/DufforthTweaksHelper/Core.lua") else open(os.path.join(os.path.dirname(__file__), "..", "..", "addon", "DufforthTweaksHelper", "Core.lua"), encoding="utf-8").read()
+market = L.LuaRuntime()
+market.execute("DufforthTweaksHelper = {}; GetRealmName = function() return 'Realm 4' end; UnitFactionGroup = function() return 'Horde' end")
+start = core_src.index("function DufforthTweaksHelper.MarketName()")
+market.execute(core_src[start:core_src.index('-- "Name-Realm"', start)])
+check("no PvP rule and no PvP in the name: Normal", market.eval("DufforthTweaksHelper.MarketName()") == "forever.normal.horde.us")
+market.execute("Enum = { GameRule = { PvPRuleset = 1, RPRuleset = 2 } }; C_GameRules = { IsGameRuleActive = function(id) return id == 1 end }")
+check("a PvP ruleset reads the PvP market even when the realm name doesn't say it",
+      market.eval("DufforthTweaksHelper.MarketName()") == "forever.pvp.horde.us", market.eval("DufforthTweaksHelper.MarketName()"))
 mini.scripts.OnDragStart(mini)
 mini.scripts.OnUpdate(mini)
 check("dragging saves the button's angle", abs(g.DufforthTweaksHelperDB.minimap.angle - 90) < 1e-6)
@@ -497,6 +509,15 @@ for cls in ("Warrior", "Paladin", "Caballero de la Muerte"):
         worst, layout = lua.globals().TABFIT()
         check(f"tabs fit left of the X: {cls} at width {w}", worst <= -2, layout)
 lua.globals().SETCLASSTAB("Warrior")
+g.DufforthTweaksHelperMenu_ApplySize(520, 520)
+# The Mining tab (2026-11-29) is a ninth tab when the spot list is there: it still fits left of the X.
+lua.execute("DufforthTweaksHelperMining = { BuildPanel = function() end }; DufforthTweaksHelperMiningData = {}")
+for w in (420, 520):
+    g.DufforthTweaksHelperMenu_ApplySize(w + 1, 520)
+    g.DufforthTweaksHelperMenu_ApplySize(w, 520)
+    worst, layout = lua.globals().TABFIT()
+    check(f"nine tabs with Mining fit at width {w}", worst <= -2 and "Mining" in layout, layout)
+lua.execute("DufforthTweaksHelperMining, DufforthTweaksHelperMiningData = nil, nil")
 g.DufforthTweaksHelperMenu_ApplySize(520, 520)
 close = [f for f in g.ALL.values() if f.kind == "Button" and f.text == "X"]
 check("the X stays in its own top-right corner", any(c.point[1] == "TOPRIGHT" and c.point[2] == -4 for c in close), len(close))

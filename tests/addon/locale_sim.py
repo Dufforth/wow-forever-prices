@@ -4,6 +4,7 @@ works when the game gives Spanish zone names and Spanish objective lines.
     python tests/addon/locale_sim.py
 """
 import os
+from parts import names as parts_of
 import re
 import sys
 from pathlib import Path
@@ -22,7 +23,10 @@ def check(label, cond, detail=""):
 
 
 def source(name):
-    return (ADDON / name).read_text(encoding="utf-8")
+    path = ADDON / name
+    if name == "MiningData.lua":  # always the empty list: the real one is local to one PC and not in git
+        path = ADDON.parent / "MiningData.stub.lua"
+    return path.read_text(encoding="utf-8")
 
 
 # ---- The table itself ----
@@ -43,7 +47,7 @@ check("other languages: English", lua.eval(f'{Lc}["Back to my step"]') == "Back 
 es = dict(re.findall(r'^ES\["((?:[^"\\]|\\.)*)"\] = "((?:[^"\\]|\\.)*)"$', source("LocaleES.lua"), re.M))
 code = "".join(source(f) for f in os.listdir(ADDON) if f.endswith(".lua") and not f.startswith("Locale"))
 asked = set(re.findall(r'L\["((?:[^"\\\n]|\\.)*)"\]', code))
-DYNAMIC = {"Disenchant", "Professions", "Zone", "Grind", "Fishing", "Class"}  # tab names: L[name] in Menu.lua
+DYNAMIC = {"Disenchant", "Professions", "Zone", "Grind", "Fishing", "Mining", "Class"}  # tab names: L[name] in Menu.lua
 stale = [k for k in es if k not in asked and k not in DYNAMIC]
 check("every Spanish text is used by the addon", not stale, stale[:5])
 check("most of the addon's texts have Spanish", len(es) >= 650 and len([k for k in asked if k in es]) / max(1, len(asked)) > 0.85, (len(es), len(asked)))
@@ -116,8 +120,8 @@ DATA = {
 }
 DufforthTweaksHelperGuideData = DATA
 """)
-ui.execute(source("Guide.lua"))
-ui.execute(source("GuideUI.lua"))
+[ui.execute(source(_p)) for _p in parts_of("Guide.lua")]
+[ui.execute(source(_p)) for _p in parts_of("GuideUI.lua")]
 ui.execute("GU = DufforthTweaksHelperGuideUI; GU.Refresh()")
 box = ui.eval("DufforthTweaksHelperGuideBox")
 check("box: Spanish text", "Habla con" in str(box.step.text) and "Jabalíes" in str(box.step.text), box.step.text)

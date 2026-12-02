@@ -7,6 +7,7 @@ card, the bobber mark, never acting in combat, never writing to chat, and the Fi
     python tests/addon/fishing_sim.py
 """
 import sys
+from parts import names as parts_of
 from pathlib import Path
 
 import lupa.lua51 as L
@@ -192,7 +193,7 @@ GetLootSourceInfo = function() return LOOTSRC end
 GetBindingKey = function(cmd) if cmd == "JUMP" then return "SPACE" end end
 """)
 lua.execute((ADDON / "FishingData.lua").read_text(encoding="utf-8"))
-lua.execute((ADDON / "Fishing.lua").read_text(encoding="utf-8"))
+[lua.execute((ADDON / _p).read_text(encoding="utf-8")) for _p in parts_of("Fishing.lua")]
 failed = False
 
 
@@ -271,7 +272,7 @@ check("cvars: bobber in reach (arc raised to 2, a longer range kept), its namepl
 evs = lua.eval("DufforthTweaksHelperFishing.events.events")
 check("events: casting, loot, errors, combat and the bobber's nameplate", all(evs[e] for e in
       ("UNIT_SPELLCAST_CHANNEL_START", "LOOT_READY", "UI_ERROR_MESSAGE", "PLAYER_REGEN_DISABLED", "PLAYER_SOFT_INTERACT_CHANGED")))
-check("events: registered in pcall (an unknown event can't break loading)", "pcall(events.RegisterEvent" in (ADDON / "Fishing.lua").read_text(encoding="utf-8"))
+check("events: registered in pcall (an unknown event can't break loading)", any("pcall(events.RegisterEvent" in (ADDON / _p).read_text(encoding="utf-8") for _p in parts_of("Fishing.lua")))
 
 # ---- Gear: the press puts on the best pole and hat, they're remembered and go back ----
 run("BAG = { { 6256, 1 }, { 6366, 1 }, { 7996, 1 }, { 6529, 5 } }")
@@ -541,7 +542,7 @@ run("DufforthTweaksHelperFishing.ShowView('main')")
 
 # ---- Spanish ----
 run("DufforthTweaksHelperLocale.Set('esES')")
-lua.execute((ADDON / "Fishing.lua").read_text(encoding="utf-8"))
+[lua.execute((ADDON / _p).read_text(encoding="utf-8")) for _p in parts_of("Fishing.lua")]
 st = lua.eval("DufforthTweaksHelperFishing.StatusText({}, 'gear')")
 check("spanish: the bar's text is Spanish", "equipo de pesca" in st, st)
 

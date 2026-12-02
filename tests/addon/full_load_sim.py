@@ -48,10 +48,19 @@ GetProfessionInfo = function(i) return unpack(PROFS[i], 1, 8) end
 '''
 lua.execute(PATCH)
 toc = open(os.path.join(ADDON, "DufforthTweaksHelper.toc"), encoding="utf-8").read().splitlines()
+
+
+def addon_file(name):
+    path = os.path.join(ADDON, name)
+    if name == "MiningData.lua":  # always the empty list: the real one is local to one PC and not in git
+        path = os.path.join(ADDON, "..", "MiningData.stub.lua")
+    return open(path, encoding="utf-8").read()
+
+
 ns = lua.table()
 bad = False
 for f in [l.strip() for l in toc if l.strip().endswith(".lua")]:
-    code = open(os.path.join(ADDON, f), encoding="utf-8").read()
+    code = addon_file(f)
     try:
         lua.eval("function(src, name, ns) local fn, err = loadstring(src, name); if not fn then error(err) end; fn('DufforthTweaksHelper', ns) end")(code, f, ns)
     except Exception as e:
@@ -102,7 +111,7 @@ try:
     lua2.execute('UnitClass = function() return "Druid", "DRUID" end')
     ns2 = lua2.table()
     for f in [l.strip() for l in toc if l.strip().endswith(".lua")]:
-        code = open(os.path.join(ADDON, f), encoding="utf-8").read()
+        code = addon_file(f)
         lua2.eval("function(src, name, ns) local fn, err = loadstring(src, name); if not fn then error(err) end; fn('DufforthTweaksHelper', ns) end")(code, f, ns2)
     lua2.execute('DufforthTweaksHelperMenu_Toggle("druid")')
     header = lua2.eval('(function() for _, f in ipairs(ALL) do if rawget(f, "text") == "One button for your druid" then return true end end return false end)()')
@@ -112,6 +121,44 @@ try:
 except Exception as e:
     druid_ok = False
     print("DRUID ERROR", str(e)[:300])
+# A paladin: the Class tab opens on the DTH Paladin macro view.
+paladin_ok = True
+try:
+    lua3 = L.LuaRuntime(unpack_returned_tuples=True)
+    lua3.execute(mock)
+    lua3.execute(PATCH)
+    lua3.execute('UnitClass = function() return "Paladin", "PALADIN" end')
+    ns3 = lua3.table()
+    for f in [l.strip() for l in toc if l.strip().endswith(".lua")]:
+        code = addon_file(f)
+        lua3.eval("function(src, name, ns) local fn, err = loadstring(src, name); if not fn then error(err) end; fn('DufforthTweaksHelper', ns) end")(code, f, ns3)
+    lua3.execute('DufforthTweaksHelperMenu_Toggle("paladin")')
+    header = lua3.eval('(function() for _, f in ipairs(ALL) do if rawget(f, "text") == "One button for your paladin" then return true end end return false end)()')
+    view = lua3.eval("DufforthTweaksHelperDB.classView")
+    print("paladin class tab: macro view", view, "header", header)
+    paladin_ok = header is True and view == "macro"
+except Exception as e:
+    paladin_ok = False
+    print("PALADIN ERROR", str(e)[:300])
+# A shaman: the Class tab opens on the DTH Shaman macro view.
+shaman_ok = True
+try:
+    lua4 = L.LuaRuntime(unpack_returned_tuples=True)
+    lua4.execute(mock)
+    lua4.execute(PATCH)
+    lua4.execute('UnitClass = function() return "Shaman", "SHAMAN" end')
+    ns4 = lua4.table()
+    for f in [l.strip() for l in toc if l.strip().endswith(".lua")]:
+        code = addon_file(f)
+        lua4.eval("function(src, name, ns) local fn, err = loadstring(src, name); if not fn then error(err) end; fn('DufforthTweaksHelper', ns) end")(code, f, ns4)
+    lua4.execute('DufforthTweaksHelperMenu_Toggle("shaman")')
+    header = lua4.eval('(function() for _, f in ipairs(ALL) do if rawget(f, "text") == "One button for your shaman" then return true end end return false end)()')
+    view = lua4.eval("DufforthTweaksHelperDB.classView")
+    print("shaman class tab: macro view", view, "header", header)
+    shaman_ok = header is True and view == "macro"
+except Exception as e:
+    shaman_ok = False
+    print("SHAMAN ERROR", str(e)[:300])
 # A hunter: the Class tab's macro view shows the DTH Hunter macro.
 hunter_ok = True
 try:
@@ -121,7 +168,7 @@ try:
     lua3.execute('UnitClass = function() return "Hunter", "HUNTER" end')
     ns3 = lua3.table()
     for f in [l.strip() for l in toc if l.strip().endswith(".lua")]:
-        code = open(os.path.join(ADDON, f), encoding="utf-8").read()
+        code = addon_file(f)
         lua3.eval("function(src, name, ns) local fn, err = loadstring(src, name); if not fn then error(err) end; fn('DufforthTweaksHelper', ns) end")(code, f, ns3)
     lua3.execute('DufforthTweaksHelperDB.classView = "macro"; DufforthTweaksHelperMenu_Toggle("class")')
     header = lua3.eval('(function() for _, f in ipairs(ALL) do if rawget(f, "text") == "One button for your hunter" then return true end end return false end)()')
@@ -131,6 +178,6 @@ try:
 except Exception as e:
     hunter_ok = False
     print("HUNTER ERROR", str(e)[:300])
-ok = not bad and "error" not in texts.lower() and druid_ok and hunter_ok and "crafts" in texts and grind_ok and fish_ok
+ok = not bad and "error" not in texts.lower() and druid_ok and paladin_ok and shaman_ok and hunter_ok and "crafts" in texts and grind_ok and fish_ok
 print("all passed" if ok else "FAILED")
 sys.exit(0 if ok else 1)

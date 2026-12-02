@@ -103,9 +103,18 @@ end
 function DufforthTweaksHelper.MarketName()
     local realm = string.lower(GetRealmName() or "")
     local ruleset = "normal"
-    if string.find(realm, "pvp", 1, true) then
+    -- The game's own rules first: Forever's realm names don't have to say PvP, and a PvP character read the
+    -- Normal auction house's prices (user, 2026-11-29: "why you are checking wrong prices").
+    local function Rule(name)
+        local rules = C_GameRules and C_GameRules.IsGameRuleActive
+        local id = Enum and Enum.GameRule and Enum.GameRule[name]
+        if not (rules and id) then return false end
+        local ok, active = pcall(rules, id)
+        return ok and active and true or false
+    end
+    if Rule("PvPRuleset") or string.find(realm, "pvp", 1, true) then
         ruleset = "pvp"
-    elseif string.find(realm, "%f[%a]rp%f[%A]") then
+    elseif Rule("RPRuleset") or string.find(realm, "%f[%a]rp%f[%A]") then
         ruleset = "rp"
     end
     local faction = string.lower(UnitFactionGroup("player") or "neutral")

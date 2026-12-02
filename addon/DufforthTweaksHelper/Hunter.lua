@@ -259,7 +259,7 @@ end
 -- Proven press rule (Warrior.lua): one global-cooldown try per press; off-GCD lines (Raptor Strike,
 -- Auto Shot, Mongoose Bite) are tried on every press; "X,nil" casts once, then is skipped.
 -- Farming fights are short (median 14.6 s, enemies in melee at ~4 s), so: pet attacks first, a hawk on
--- the first press, Hunter's Mark in the wait for the shared 6 s cooldown, then hawks and Arcane Shot.
+-- the first press, Hunter's Mark in the wait for the shared 6 s cooldown, then the second hawk.
 -- Aimed Shot is left out (it needs range and a cast, and stalled the button in melee).
 -- Two hawks at most, each 18 s, also across chained pulls: between fights the addon plans the next
 -- pull's order from the hawks still out (H.PlanSteps) and rewrites the macro (out of combat only).
@@ -267,12 +267,13 @@ end
 H.MACRO_NAME, H.MACRO_LIMIT = "DTH Hunter", 255
 local MACRO_ICON = "INV_MISC_QUESTIONMARK"
 H.DROP_FIRST = { "Mongoose Bite", "#showtooltip" } -- without #showtooltip the button shows a question mark
-H.SHARED_CD, H.GCD, H.PLAN_STEPS = 6, 1.5, 7
+H.SHARED_CD, H.GCD = 6, 1.5
 
 -- The order of the next pull's global-cooldown presses. alive = seconds left on each hawk still out,
--- cdLeft = seconds left on the shared Hawk/Arcane cooldown. A hawk only when fewer than two will be out;
--- Hunter's Mark fills the first wait; Arcane Shot fills a wait for a hawk to expire. Returns names, times.
-function H.PlanSteps(known, alive, cdLeft, count)
+-- cdLeft = seconds left on the shared Hawk/Arcane cooldown. A hawk only when fewer than two will be out at
+-- the earliest press; Hunter's Mark fills the first wait; then "nil", so the sequence never stalls. Arcane
+-- Shot is left out (user, 2026-12-01, melee build): it can't go in melee and held the hawks behind it.
+function H.PlanSteps(known, alive, cdLeft)
     local steps, times, expires = {}, {}, {}
     for _, left in ipairs(alive or {}) do expires[#expires + 1] = left end
     local t, cd, marked = 0, cdLeft or 0, not known[H.MARK]
@@ -282,21 +283,18 @@ function H.PlanSteps(known, alive, cdLeft, count)
         return n
     end
     local function add(name, at) steps[#steps + 1] = name; times[#times + 1] = at end
-    while #steps < (count or H.PLAN_STEPS) do
+    while true do
         local ready = math.max(t, cd)
-        local hawk = out(ready) < 2
-        if hawk and ready <= t then
+        local hawk = known[H.HAWK] and out(ready) < 2
+        if hawk and (ready <= t or marked) then
             add(H.HAWK, ready); expires[#expires + 1] = ready + H.HAWK_SECONDS; cd = ready + H.SHARED_CD; t = ready + H.GCD
         elseif not marked then
             add(H.MARK, t); marked = true; t = t + H.GCD
-        elseif hawk then
-            add(H.HAWK, ready); expires[#expires + 1] = ready + H.HAWK_SECONDS; cd = ready + H.SHARED_CD; t = ready + H.GCD
-        elseif known["Arcane Shot"] then
-            add("Arcane Shot", ready); cd = ready + H.SHARED_CD; t = ready + H.GCD
         else
             break
         end
     end
+    add("nil", t)
     return steps, times
 end
 
@@ -307,17 +305,13 @@ function H.BuildLines(known, skip, plan)
     if not skip["#showtooltip"] then out[#out + 1] = "#showtooltip" end
     out[#out + 1] = "/targetenemy [noharm][dead]"
     out[#out + 1] = "/petattack" -- the pet goes first
-    if has(H.HAWK) and has("Arcane Shot") then
+    if has(H.HAWK) then
         plan = plan or H.PlanSteps(known, {}, 0)
         out[#out + 1] = "/castsequence reset=combat " .. table.concat(plan, ",")
     else
         if has(H.MARK) then out[#out + 1] = "/castsequence reset=combat Hunter's Mark,nil" end -- once a fight
-        if has(H.HAWK) then
-            out[#out + 1] = "/castsequence reset=combat Summon Hawk,Summon Hawk,nil"
-        else
-            if has("Aimed Shot") then out[#out + 1] = "/castsequence reset=combat Aimed Shot,nil" end
-            if has("Arcane Shot") then out[#out + 1] = "/cast Arcane Shot" end
-        end
+        if has("Aimed Shot") then out[#out + 1] = "/castsequence reset=combat Aimed Shot,nil" end
+        if has("Arcane Shot") then out[#out + 1] = "/cast Arcane Shot" end
     end
     if has("Raptor Strike") then out[#out + 1] = "/cast Raptor Strike" end
     out[#out + 1] = "/cast !Auto Shot"

@@ -37,9 +37,27 @@ local function Market()
 end
 
 -- Recipes this character knows: { spells = { [spell] = true }, scanned = { Tailoring = true } }.
+-- The character's unique id. Forever's UnitName is the first name only and GetRealmName is "", so the old
+-- "Name-Realm" key gave two characters with the same first name one shared recipe list (and an alt's
+-- first visit showed the main's recipes as "you know it").
+function Crafting.Key()
+    local guid = UnitGUID and UnitGUID("player")
+    if type(guid) == "string" and guid ~= "" and guid ~= "nil " then return guid end
+    return DufforthTweaksHelper.CharacterKey and DufforthTweaksHelper.CharacterKey() or "?"
+end
+
 function Crafting.Known(key)
-    local all = DB().known
-    key = key or (DufforthTweaksHelper.CharacterKey and DufforthTweaksHelper.CharacterKey() or "?")
+    local db = DB()
+    local all = db.known
+    -- Lists saved under the old first-name keys can't be told apart per character: dropped once, rescanned
+    -- the next time that profession window is opened.
+    if db.knownById ~= true then
+        for k in pairs(all) do
+            if type(k) ~= "string" or not string.find(k, "^Player%-") then all[k] = nil end
+        end
+        db.knownById = true
+    end
+    key = key or Crafting.Key()
     local mine = all[key] or { spells = {}, scanned = {} }
     all[key] = mine
     return mine
@@ -84,16 +102,25 @@ function Crafting.Evaluate(row, market, shipped)
     value = value and value * count
     return {
         spell = spell, profession = (DufforthTweaksHelperProfessions or {})[profession], skill = skill, product = product,
-        count = count, quality = quality, level = level, learn = learn, name = name, parts = parts,
+        count = count, quality = quality, level = level, class = class, learn = learn, name = name, parts = parts,
         cost = cost, value = value, profit = (value and cost) and (value - cost) or nil, ah = prices[product],
     }
 end
 
--- Recipes for your professions, best profit first.
+-- Who can disenchant the crafted item: "self", "mail" (an enchanter you send it to), or nil when nobody you can
+-- reach can: it binds when picked up and this character lacks the Enchanting skill.
+function Crafting.Disenchanter(result, professions)
+    local need = DufforthTweaksHelperDE.SkillNeeded({ id = result.product, quality = result.quality, level = result.level, classID = result.class })
+    local skill = professions and professions.Enchanting
+    if skill and need and skill >= need then return "self" end
+    if not (DufforthTweaksHelperBoP or {})[result.product] then return "mail" end
+end
+
+-- Recipes for your professions, best profit first. out.hidden counts the ones nobody you can reach could disenchant.
 -- professions: { Tailoring = 150 }; known: Crafting.Known(); options: onlyKnown, onlyProfit, showHigher.
 function Crafting.Recommend(professions, known, options, market, shipped)
     local names = DufforthTweaksHelperProfessions or {}
-    local out = {}
+    local out, hidden = {}, 0
     for _, row in ipairs(DufforthTweaksHelperCrafts or {}) do
         local profession = names[row[2]]
         local rank = professions and professions[profession]
@@ -105,7 +132,10 @@ function Crafting.Recommend(professions, known, options, market, shipped)
             if allowed then
                 local result = Crafting.Evaluate(row, market, shipped)
                 result.known, result.scanned, result.rank = isKnown, scanned, rank
-                if result.profit and (result.profit > 0 or not options.onlyProfit) then out[#out + 1] = result end
+                if result.profit and (result.profit > 0 or not options.onlyProfit) then
+                    result.who = Crafting.Disenchanter(result, professions)
+                    if result.who then out[#out + 1] = result else hidden = hidden + 1 end
+                end
             end
         end
     end
@@ -113,6 +143,7 @@ function Crafting.Recommend(professions, known, options, market, shipped)
         if a.profit ~= b.profit then return a.profit > b.profit end
         return a.spell < b.spell
     end)
+    out.hidden = hidden
     return out
 end
 
@@ -247,6 +278,7 @@ local function ShowRowTooltip(line)
     GameTooltip:AddDoubleLine(L["Profit if you disenchant it"], (r.profit >= 0 and "|cff40ff40+" or "|cffff5555-") .. Money(math.abs(r.profit)) .. "|r", 0.45, 0.8, 1)
     GameTooltip:AddDoubleLine(L["    Disenchant value (average)"], Money(r.value), 0.8, 0.8, 0.8, 1, 1, 1)
     GameTooltip:AddDoubleLine(L["    Materials cost"], Money(r.cost), 0.8, 0.8, 0.8, 1, 1, 1)
+    if r.who then GameTooltip:AddDoubleLine(L["Disenchanting"], r.who == "self" and L["you disenchant it"] or L["mail to your enchanter"], 0.45, 0.8, 1, 1, 1, 1) end
     GameTooltip:AddLine(L["Materials"], 0.45, 0.8, 1)
     for _, part in ipairs(r.parts) do
         local name = DufforthTweaksHelperDE.MaterialName(part.id)
@@ -332,7 +364,7 @@ function Crafting.Refresh()
     local text = L["Your professions: "] .. (#mine > 0 and table.concat(mine, ", ") or L["none found"])
     if #unchecked > 0 then
         table.sort(unchecked)
-        text = text .. L["\n|cffffd100Open your "] .. table.concat(unchecked, " and ") .. L[" window once so this list knows your recipes.|r"]
+        text = text .. L["\n|cffffd100Open your "] .. table.concat(unchecked, " and ") .. L[" window once to read your recipes.|r"]
     end
     panel.status:SetText(text)
 
@@ -343,12 +375,16 @@ function Crafting.Refresh()
         empty = L["None of your professions make gear that can be disenchanted. Those are "] .. GEAR_PROFESSIONS .. "."
     elseif not (DufforthTweaksHelperPrices and DufforthTweaksHelperPrices[market]) then
         empty = L["This download has no prices for your market ("] .. market .. L["). Download the addon again from the Forever Prices page."]
+    elseif #results == 0 and results.hidden > 0 then
+        empty = string.format(L["Recipes hidden: %d. They are Bind on Pickup, so you can't mail them to an enchanter, and this character's Enchanting can't disenchant them."], results.hidden)
     elseif #results == 0 then
         empty = options.onlyProfit and L["Nothing you can craft makes a profit when disenchanted right now. Untick \"Only profitable\" to see the rest."]
             or L["No recipes match. Try \"Show recipes above my skill\"."]
     end
     panel.empty:SetText(empty)
-    panel.count:SetText(#results > 0 and string.format(L["%d recipes, best profit first"], #results) or "")
+    local count = #results > 0 and string.format(L["%d recipes, best profit first"], #results) or ""
+    if count ~= "" and results.hidden > 0 then count = count .. string.format(L[". %d hidden: Bind on Pickup"], results.hidden) end
+    panel.count:SetText(count)
     Draw()
 end
 

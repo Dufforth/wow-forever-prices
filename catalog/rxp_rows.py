@@ -96,6 +96,12 @@ def rows_from_steps(steps, by_id, where, stub=None, names=None):
             rec["s"] = 1
         if st.get("loop"):
             rec["loop"] = 1
+        if st.get("optional"):
+            rec["op"] = 1  # RestedXP's list leaves #optional steps out (IsFrameShown: optional and frame.bottom)
+        if st.get("hidewindow"):
+            rec["hw"] = 1  # #hidewindow: no card, no list row
+        if st.get("group"):
+            rec["g"] = st["group"]  # group quest step: 1, or the classes it is one for ("!Hunter")
         for key in ("cw", "req"):
             r = resolve(st, n, st.get(key))
             if r:
@@ -238,7 +244,8 @@ def rows_from_steps(steps, by_id, where, stub=None, names=None):
             elif tag == "note":
                 row("note", text=args[0], lt=lt)
             elif tag in ("target", "mob", "unitscan"):  # .unitscan: rare mobs RestedXP plays a sound for
-                {"target": targets, "mob": mobs, "unitscan": scans}[tag].extend(a for a in args if not a.isdigit())
+                {"target": targets, "mob": mobs, "unitscan": scans}[tag].extend(a[1:].strip() if a.startswith("+") else a
+                                                                               for a in args if not a.isdigit())  # RestedXP drops "+"
             elif tag in ("skipgossip", "skipgossipid"):
                 ids = [_int(a) for a in args if re.match(r"^-?\d+$", a)]
                 rec["gs"] = ids or 1  # RestedXP's arguments: npc id and gossip options to pick in turn

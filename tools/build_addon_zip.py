@@ -15,6 +15,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 ADDON = ROOT / "addon" / "DufforthTweaksHelper"
+# The download always carries the empty spot list: the real one is built from Wowhead's data on one PC and is never
+# published (user, 2026-11-30).
+STUB = ROOT / "addon" / "MiningData.stub.lua"
+LOCAL = "MiningData.lua"
 
 
 def version():
@@ -29,8 +33,9 @@ def build(folder):
     versioned = folder / f"{ADDON.name}-{current}.zip"
     with zipfile.ZipFile(versioned, "w", zipfile.ZIP_DEFLATED) as archive:
         for path in sorted(ADDON.rglob("*")):  # subfolders too (Media: the guide icon)
-            if path.is_file():
+            if path.is_file() and path.name != LOCAL:
                 archive.write(path, f"{ADDON.name}/{path.relative_to(ADDON).as_posix()}")
+        archive.write(STUB, f"{ADDON.name}/{LOCAL}")
     shutil.copy(versioned, folder / f"{ADDON.name}.zip")
     (folder / "latest.json").write_text(json.dumps({"version": current, "file": versioned.name}), encoding="utf-8")
     return versioned

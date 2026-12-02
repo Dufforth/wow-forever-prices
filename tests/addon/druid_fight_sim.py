@@ -12,6 +12,7 @@ the cat sequence can wait on its finisher) or on the player.
     python tests/addon/druid_fight_sim.py -v       also prints each scenario's numbers
 """
 import os
+from parts import names, expand
 import random
 import re
 import sys
@@ -39,7 +40,7 @@ def build(spells, forms, group=False):
         lua.execute(source(name))
     lua.execute(MOCK)
     lua.execute('CLASS = "DRUID"; UnitClass = function() return "Druid", CLASS end')
-    for name in ("Core.lua", "Warrior.lua", "Druid.lua"):
+    for name in expand(("Core.lua", "Warrior.lua", "Druid.lua")):
         lua.execute(source(name))
     g = lua.globals()
     g.SPELLS = lua.table_from(spells)

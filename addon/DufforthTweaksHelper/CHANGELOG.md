@@ -2,6 +2,157 @@
 
 Newest first. Every release on the website gets an entry here.
 
+## 4.37.7 (2026-11-28)
+
+- **Seven more big files split, no change in behaviour (2026-12-02, size caps).** Same pieces, same order, nothing renamed in the public tables. Warrior.lua -> + WarriorMacro/Next/Hint/Log; Fishing.lua -> + FishingGame/Catch/Panel; Grind.lua -> + GrindLog/Game/Panel/Kills; Guide.lua -> + GuideSteps/Extras; GuideRx.lua -> + GuideRxPoints/Text; Leveling.lua -> + LevelingGame/Panel/Craft/UI; GuideUI.lua -> + GuideUIMap/Data/Box/List/Menu/Arrow. Locals shared between the pieces live in one private table per module (`<Module>._`). Largest file now 728 lines. Only change in a name: the Professions tab's private `where` table became `placeNow` (the public `Leveling.where` is unchanged). Crafts.lua is generated data and was not split. New files: full game restart needed, not a /reload.
+- **Menu.lua split into six files, no change in behaviour (2026-12-02, size caps).** `Menu.lua` (1012 lines) is now the window itself (354); `MenuKit.lua` (look and widgets), `MenuDisenchant.lua`, `MenuMacros.lua` (warrior, druid, hunter, paladin, shaman views), `MenuClass.lua` and `MenuMinimap.lua` hold the rest, sharing `DufforthTweaksHelperMenuKit`. `Build` (116 lines) became five functions. New files: full game restart needed, not a /reload.
+- **DTH Shaman: one-button macro and fight log.** New file `Shaman.lua` (full game restart needed). Class tab > Macro for shamans. Caster leveling: Flame Shock once a fight (a checkbox turns it off for short fights), then Lightning Bolt on every press. Out of combat the first press puts up Lightning Shield. Hold Shift for Earth Shock (the interrupt), Ctrl to heal yourself (Lesser Healing Wave or Healing Wave), Alt to put the shield back up; totems and Ancestral Spirit stay on their own keys. The icon shows the next press and asks for a heal, the interrupt or the shield. The fight log (last 300 fights) saves every cast with shield up, Flame Shock on the target and mana, errors, deaths and uptimes; read it with `python tools/analyze_shaman_fights.py`. Not yet played in game: no Shaman fights were saved, so the macro follows leveling practice, not logs.
+- **DTH Paladin: one-button macro and fight log.** New file `Paladin.lua` (full game restart needed). Class tab > Macro for paladins. The button is a loop: Seal of Righteousness (or Command, a checkbox), Judgement as soon as it is ready, then the Seal again; the loop starts over after each fight. Out of combat the first presses put up Devotion Aura and Blessing of Might on you (both are left out from level 8 to fit the game's 255 characters). The first press picks the nearest enemy when you have none targeted (`/targetenemy [noharm][dead]`, like the Hunter macro; the Shaman macro does the same). Hold Shift for Hammer of Justice, Ctrl to heal yourself (Flash of Light or Holy Light), Alt to put the Seal back up by hand; Lay on Hands is not in the button, the icon asks for it under 15% health. The icon shows the next press and asks for the stun, a heal or the Seal. The fight log (last 300 fights) saves every cast with Seal up, Judgement on the target and mana, errors, deaths and Seal/Judgement uptime; read it with `python tools/analyze_paladin_fights.py`. Not yet played in game: no Paladin fights were saved, so the macro follows leveling practice, not logs.
+- **Professions: an alt no longer "knows" your main's recipes.** Known recipes were saved under the first name only, so characters sharing a first name (Forever shows first names) shared one list, and the alt's first plan marked them "you know it". Lists are now kept per character id, and "Only recipes I know" and "you know it" use only the logged-in character. A character not yet read says "Open your profession window once to read your recipes". Old shared lists can't be told apart, so they are dropped once: open each profession window once per character. `/reload` is enough.
+- **Alts: your auctions per character.** A new list says what each character has up, when the next one ends, and in red
+  "Expired: N, log in to repost" (gold: ends within 1 hour). Hover for the items and the mail deadline. Sold, cancelled
+  and partly bought items leave it when you visit the auction house, open the mailbox or see "A buyer has been found".
+  Right-click a row to forget expired ones; a button keeps the ones to repost on top. It never posts or buys.
+  A character that shows "Visit the AH on this character once" has nothing saved yet. New file: restart the game.
+- **DTH Hunter for melee.** The button now casts Summon Hawk, Hunter's Mark and a second Summon Hawk, then stops. Arcane Shot is no longer in it (it can't be cast in melee and held up the hawks): put it on its own key. With two hawks still out at the pull, the button only marks.
+
+- **New files: restart the game completely.** A `/reload` doesn't load them.
+- **Mining tab: the download has no spot data.** Its data can't be published, so the tab says "No spot data on this
+  PC" unless the addon was installed with `tools/install_addon.py` on a PC that has the source files.
+- **Mining tab: spots to stand and mine** (with spot data). Places with many ore spawn points close together, worth at today's
+  auction prices for your Mining skill, with a picture for each ore that spawns there. Spots you can use now come
+  first, by zone level; the rest say why not yet. Click one for a mark on the world map and an arrow. The spots are
+  estimates from players' reports, not checked in game, and they don't show the mobs.
+- **Mining: Horde, Alliance or All.** Buttons pick which zones are listed; yours is chosen to start with. Redridge,
+  Duskwood and Wetlands count as Alliance.
+- **Mining log.** The addon notes each node you mine (what, where, what it gave), the time you spend at a listed
+  spot and the hostile mobs you target, mouse over or see nameplates of there, and shows your own gold per hour
+  after 10 minutes. It is kept in the addon's saved settings and never written to chat; it never acts for you.
+- **Professions: capital trainers first.** Recipes taught in your capital cities are planned and preferred over
+  auction-house patterns (a pattern must be 15% cheaper to win). No other trainer or vendor trips.
+- **Professions: the whole route at once.** The plan now compares complete routes, so short stretches and green
+  recipes are used when they make leveling cheaper (a point at least 1 craft in 4). Replaces the green rules below.
+- **Professions: level without losing gold.** Recipes are ranked by the gold that never comes back, plus a quarter of
+  what you pay up front; profit beyond that isn't chased.
+- **Professions: cheap green recipes.** A green recipe is used when each point costs no more than with an orange or
+  yellow one, it gives a point at least 1 craft in 4, and 70% or more of its materials come back.
+- **Professions: disenchanting counts.** Gear your enchanter can take counts what its dusts sell
+  for ("back (DE)").
+- **PvP characters read PvP prices.** The auction market now comes from the game's ruleset, not the realm's name;
+  before, a PvP character could be shown the Normal auction house's prices in every tab.
+- **Professions: one visit per rank trainer.** At your cap the plan includes what that trainer teaches that you can
+  learn there and then, marked "Learn before you leave". Other trips are only mentioned when they'd save 10g or more.
+- **Professions: no travel.** The plan uses only recipes you know or that are listed on the auction house; never a
+  trainer or a recipe vendor. (This replaces the "Trip:" rows.)
+- **Professions: no more trainers for recipe items.** Troll's Blood Elixir, Thorium Grenade and Thorium Widget are
+  recipe items in Forever; the plan sent you to a Classic trainer for them.
+- **Professions: skip a recipe you can't learn.** Right-click a step to plan something else; a line under the plan
+  brings skipped recipes back.
+- **Professions: only trainers who will talk to you.** Masters who train from 200 (like Rogvar) are no longer named
+  for a recipe while your skill is lower.
+- **Professions: fewer trips for recipes.** A recipe taught or sold only outside the capitals is planned only when it
+  saves more than 3g; otherwise a city trainer or the auction house is used. Such rows say "Trip:".
+- **Professions: spend as little as possible while leveling.** Recipes are chosen by what you pay less what a vendor
+  gives back at once; auction money only decides between recipes about as cheap. Rows and the total show what you
+  spend, with what comes back beside it.
+- **Professions: the same rules for every profession.** Fixed: a very dear recipe could be picked only because it
+  lasted a few points longer (Blacksmithing).
+- **Professions: fewer recipe changes.** A recipe is kept while it stays orange or yellow; a new one is picked for
+  the whole stretch it covers. A price spike above an item's usual price doesn't count.
+- **Professions: no gambling on sales.** What you make counts at the vendor's price; the auction price counts only
+  for items that sell fast (20 or more a week), and only up to about a day of their sales.
+- **Professions: the plan uses current auction prices.** The newest of your own auction searches, Auctionator's
+  scans and the downloaded price, and it redraws as you search. The summary's hover says where prices came from.
+- **Professions: the plan follows the path that returns the most gold.** The whole sale of what you make counts, at
+  the auction house after the cut or at a vendor (before: at most 80% of its materials). It assumes it all sells.
+- **Professions: no more long green grinds.** A green recipe is planned only when no orange or yellow one gives the
+  point.
+- **Professions: the plan never spends a cooldown.** Transmutes and Mooncloth are no longer suggested as leveling
+  steps or as the way to make a material.
+- **Money tab: one row per item, with icons.** Item icon, name in its quality colour and aligned columns (for
+  example Buy at, Usual, Profit, Sold/7d) in all four views. Money is short ("489g", "3.9g"; exact in the hover).
+  Click a column title to sort ("Item" groups recipes, gear and the rest). The price age is one small line (market in
+  its hover), Search is a magnifier on each row at the auction house, empty lists say why, and hovers open on the side
+  with room. Hovering a row shows the game's item tooltip, then the prices.
+- **Professions: at your cap it says where to train and what comes next.** The first rows name your faction's trainer
+  for the next rank (or the book or quest for Cooking and First Aid) with zone, coordinates, level, skill and cost;
+  click one to point the guide's arrow there. Under "Next rank, after you train ...:" the plan and the shopping list
+  go on to the next cap, with the recipes you'd still have to learn marked. Places are Classic data (CMaNGOS).
+- **Craft to disenchant hides gear you can't mail.** A Bind on Pickup item (like Crusader's Chain Helm) is listed only
+  when this character's Enchanting can disenchant it; the tab says how many are hidden and why, and each row's hover
+  says "you disenchant it" or "mail to your enchanter".
+- **Smaller guide box.** Side steps have no empty header row (your step's "Step 2" is a tab on the card's top edge, like RestedXP's); advice is one row (hover the card to read all of it); less space between lines and cards and
+  under the last row; the bottom line drops the plain guide's name "Leveling" (it's in its hover, and a guide you
+  switched to still shows its name); the resize corner is smaller.
+- **Two bars, like RestedXP.** The row of buttons under the box is now an **Items** bar (only what your step needs
+  you to use) and a **Targets** bar (one button per NPC or monster of your step). Each shows only while it has
+  something, is dragged by its title tab and remembers its place per character; until you drag it, it sits under
+  the box. The "Start quest" / "Hearthstone" button that floated over the card is now on the Items bar. In a fight
+  the game doesn't let them change or move: they update when it ends.
+- **Fewer repeated numbers on the maps.** Points close together are one number with "+", as RestedXP merges them
+  (world map within 60 yards, minimap within 25); the hover lists each step once.
+- **Maps show only RestedXP's pins.** Walk-through points of a step lead the arrow but get no number any more (the
+  Darrow Hill yeti step: one number instead of five or six).
+- **New switches in the guide's Menu**, per character: *Show step numbers on world map*, *Show step numbers on
+  minimap*, *Show route lines* (off by default). A map switched off has nothing of the guide on it; the arrow stays.
+- **RestedXP's look.** Navy window and cards with a thin border instead of gray, the game's font, no coloured
+  stripe on the left, larger check boxes, and no raw "|cRXP_..." codes in any text.
+- **Footer like RestedXP's banner.** Under your step: our logo, the part and guide name, your class (name and
+  icon) and the settings button. The header has only the previous, next and minimize icons.
+- **Smaller text, your choice.** Step text starts at size 11 (was 13); *Text size* goes from 9 to 14 and a new
+  *Narrow font* switch sits in the Menu. Darker background.
+- **No header.** Previous step, next step, menu and minimize are in the footer.
+- **Fix: previous and next work**, also with RestedXP running (the guide used to snap straight back to RestedXP's
+  step) and onto steps you've already done. The guide follows RestedXP again as soon as RestedXP moves.
+- **Menu without previous and next.**
+  "Previous step" and "Skip this step" left the Menu, which now looks like a dropdown in the same colours.
+- **No game map waypoint.** The guide no longer sets the game's big map marker; the small numbers and the arrow
+  remain.
+- **Drag the guide from anywhere** again: the cards, the list and the bottom line move it.
+- **Clearer bottom line.** Its hover says only the part, how much of the part and of the route is done, and your
+  experience an hour. Rested XP is no longer on the line or its hover (it has the Alts tab).
+- **Clearer Alts tab.** Colour says who to log in: a bar that is full when rest is full, red when full (wasted), gold
+  within a day, green worth using, grey little; the soonest to fill is on top and your character has a blue row.
+  Short values ("45.0k", "Inn"/"Out"), one "what to do" line and one colour line, nothing cut at any window width,
+  and a wider window grows the bar instead of leaving a gap. Exact amounts are in each row's hover.
+- **Fix: Alts columns cut ("30 +...").** Each column is now as wide as its text, as the game measures it, so no font
+  or UI scale cuts it. "Reaches" is now "Rest to lvl"; hover any column title to see what it means.
+- **Profession cooldowns in the Alts tab.** Mooncloth, Transmute, Salt Shaker and any other long profession
+  cooldown, for every character: ready ones first, with the time left for the rest. A character is saved when you
+  open its profession window (or just log in, for the Salt Shaker and known spells). Needs a full game restart.
+- **Fix: Alts cooldowns now count down.** The open tab redraws every second, and profession cooldowns show a
+  running clock ("1d 17:51:09") instead of days and hours.
+- **Fix: cooldowns begun before the PC was switched on showed the full time.** The game reports their start about
+  4,294,967 s too high; the addon now corrects it, and keeps the saved time when the answer makes no sense.
+- **Notice when a profession cooldown is ready.** A small notice on screen (never in chat) tells you once when the
+  Mooncloth, Transmute, Salt Shaker or other cooldown of any of your characters is ready: at login and every 30
+  seconds while you play. Click it to open the Alts tab; drag it, or move it with Move pieces. It can only appear while
+  you are in the game. The card is big and green-framed, with one line per cooldown: its own icon, the character in
+  white and the cooldown in gold (up to five, then "+ N more").
+- **Alts: clearer "2x XP until" column.** It shows "Lvl 33 (19%)": kills give double XP until level 33 is 19%
+  done. The "Rest" column is now "Where" (Inn or Out).
+- **Alts: class icons.** Each character (in the rested table and the cooldown list) has its class icon on the left
+  of the name. The reach column is now "2x XP to lvl" with a plain "33 (19%)"; "Rested XP" is just "Rested".
+- **Alts tab cleanup.** The top line is one short count ("Rest full: 1   Repost auctions: 4   Cooldowns ready: 2"),
+  names in its hover, no longer repeating the sections. Profession cooldowns are above Auctions; Auctions rows have the
+  class icon. The "2x XP to lvl" column became **Worth**: "0.84 lvl" = your rested XP is worth 84% of a level of
+  extra XP; over 1 it spills into the next level (1.5 is the most).
+- **Fix: hovers on the guide's buttons and bottom line work again** (a comment had swallowed the tooltip's text).
+- **The guide shows the same step as RestedXP.** With RestedXP running, the guide is always on RestedXP's step (it
+  used to stay ahead after you moved on, and only followed when RestedXP's step changed). Skip or go back in RestedXP.
+- **Same step numbers and steps as RestedXP.** Group quest steps (for example Dun Garok in 30-33 Hillsbrad/Arathi)
+  are now in the guide when RestedXP's "group quests" setting is on for your character, with RestedXP's "Do NOT
+  attempt this quest unless you are in a group of at least N" line. Before, they were left out, so the numbers ran
+  a few steps behind RestedXP's. Objective lines show the game's own text ("0/10 Dun Garok Mountaineer slain").
+- **Same layout as RestedXP on its routes.** Your step's card on top, then the part's name and group ("30-33
+  Hillsbrad/Arathi  Speedrun Guide 30-40"), then the part's steps starting at yours, done ones ticked and RestedXP's
+  optional and hidden steps left out. Gone: the "Viewing step / Continue from here / Back to my step" bar, the
+  "zone %" line, the Done / Next buttons, the part arrows and the "12/37" counter ("Back to my step" and "Continue
+  from here" stay in the menus).
+- **Target buttons like RestedXP's.** One button per monster or NPC with RestedXP's sword (or speech) picture until
+  you see it, then its own portrait. Fix: names RestedXP marks with "+" ("+Dun Garok Priest") had the "+" in the
+  target macro, so it found nobody.
+
 ## 4.37.6 (2026-11-28)
 
 - **Minimap button opens the window.** A left-click on the minimap button now always opens the Dufforth Tweaks

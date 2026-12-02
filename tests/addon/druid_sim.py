@@ -5,6 +5,7 @@ combat, and what the next-spell icon shows (including the stuck-finisher prompt)
     python tests/addon/druid_sim.py
 """
 import os
+from parts import names, expand
 import sys
 
 import lupa.lua51 as L
@@ -37,7 +38,7 @@ def runtime():
     lua.execute(MOCK)
     lua.execute('CLASS = "DRUID"; UnitClass = function() return "Druid", CLASS end')
     lua.execute(source("Core.lua"))
-    lua.execute(source("Warrior.lua"))
+    [lua.execute(source(_p)) for _p in names("Warrior.lua")]
     lua.execute(source("Druid.lua"))
     g = lua.globals()
     g.GetSpellInfo = lambda i: NAMES.get(i)

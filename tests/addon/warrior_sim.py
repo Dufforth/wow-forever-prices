@@ -5,6 +5,7 @@ the next-ability icon shows.
     python tests/addon/warrior_sim.py
 """
 import os
+from parts import names, expand
 import sys
 import lupa.lua51 as L
 
@@ -88,7 +89,7 @@ lua = L.LuaRuntime(unpack_returned_tuples=True)
 for _loc in ("Locale.lua", "LocaleES.lua"): lua.execute((__import__("pathlib").Path(__file__).resolve().parents[2] / "addon" / "DufforthTweaksHelper" / _loc).read_text(encoding="utf-8"))
 lua.execute(MOCK)
 lua.execute(source("Core.lua"))
-lua.execute(source("Warrior.lua"))
+[lua.execute(source(_p)) for _p in names("Warrior.lua")]
 g = lua.globals()
 W = g.DufforthTweaksHelperWarrior
 fails = []
@@ -399,7 +400,7 @@ lua.execute("""
 local real = CreateFrame
 CreateFrame = function(...) local f = real(...); f.RegisterEvent = function(self, e) if e == "LEARNED_SPELL_IN_TAB" then error("unknown event") end; self.events[e] = true end; return f end
 """)
-lua.execute(source("Warrior.lua"))
+[lua.execute(source(_p)) for _p in names("Warrior.lua")]
 check("an unknown event name is skipped, the rest still registers",
       any(f.events["UNIT_SPELLCAST_SENT"] for f in list(g.FRAMES.values())[-3:]))
 check("an error while building shows on the tab", (lambda: (lua.execute("UnitClass = function() error('boom') end"), W.SafeUpdate(), "Error" in W.state.status)[2])())
@@ -719,7 +720,7 @@ check("reset=combat: Victory Rush again on the next pull", W.MacroNext(vr, facts
 nocombat = lua.table_from({"inCombat": False, "stance": 2})
 check("[nocombat] Charge only out of combat", W.MacroNext(lines, nocombat, lambda n: True, 400)[1] == "Charge"
       and W.MacroNext(lines, facts, lambda n: n == "Charge", 400)[1] is None)
-check("no 'Wait' text left in the icon", "\"Wait\"" not in source("Warrior.lua"))
+check("no 'Wait' text left in the icon", all("\"Wait\"" not in source(_p) for _p in names("Warrior.lua")))
 
 # ---- Gear, stats and play style ----
 lua.execute("""

@@ -34,6 +34,12 @@ class LevelingDataTests(unittest.TestCase):
         self.assertEqual(rows["Vest"]["how"], "v")
         self.assertEqual(rows["Mystery"]["how"], "?")
 
+    def test_forevers_source_beats_a_classic_trainer(self):
+        recipe = {"s": 5, "ri": 99, "o": ["world"]}
+        sources = {"trainers": {"5": [[0, 1, 1]]}, "vendors": {}}
+        self.assertEqual(build_addon_leveling.how_to_learn(recipe, sources), "i")
+        self.assertEqual(build_addon_leveling.how_to_learn(dict(recipe, o=["trainer"]), sources), "t")
+
     def test_forever_decides_what_comes_with_the_profession(self):
         sources = dict(SOURCES, forever={"1": [1, 1, 20, 60], "2": [3, 1, 20, 90]})
         rows = {r["name"]: r for r in build_addon_leveling.recipe_rows(CATALOG, sources)}

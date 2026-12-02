@@ -21,13 +21,18 @@ UNIT = ROOT / "tests"
 
 # Changed file (or folder prefix) -> test files to run. Addon files without a match run the full-load test.
 MAP = {
-    "addon/DufforthTweaksHelper/Guide": ["guide_sim", "rxp_sim", "rxp_parity_sim"], "catalog/rxp_": ["rxp_sim", "rxp_parity_sim", "test_rxp_steps", "test_route_from_rxp"], "addon/DufforthTweaksHelper/Rested": ["rested_sim", "guide_sim", "locale_sim"], "addon/DufforthTweaksHelper/QuestAuto": ["quest_auto_sim"],
+    "addon/DufforthTweaksHelper/Guide": ["guide_sim", "guide_box_sim", "rxp_sim", "rxp_parity_sim", "rxp_same_view_sim"], "catalog/rxp_": ["rxp_sim", "rxp_parity_sim", "rxp_same_view_sim", "test_rxp_steps", "test_route_from_rxp"], "addon/DufforthTweaksHelper/Cooldowns": ["rested_sim", "menu_sim", "locale_sim", "full_load_sim"], "addon/DufforthTweaksHelper/Auctions": ["rested_sim", "menu_sim", "locale_sim", "full_load_sim"], "addon/DufforthTweaksHelper/Rested": ["rested_sim", "guide_sim", "locale_sim"], "addon/DufforthTweaksHelper/QuestAuto": ["quest_auto_sim"],
     "addon/DufforthTweaksHelper/Warrior": ["warrior_sim", "warrior_fight_sim", "druid_sim", "druid_fight_sim", "hunter_sim"],
     "addon/DufforthTweaksHelper/Druid": ["druid_sim", "druid_fight_sim", "full_load_sim"],
+    "addon/DufforthTweaksHelper/Paladin": ["paladin_sim", "full_load_sim", "menu_sim"],
+    "tools/analyze_paladin": ["paladin_sim"],
+    "addon/DufforthTweaksHelper/Shaman": ["shaman_sim", "full_load_sim", "menu_sim"],
+    "tools/analyze_shaman": ["shaman_sim"],
     "addon/DufforthTweaksHelper/Hunter": ["hunter_sim", "full_load_sim", "menu_sim"],
     "addon/DufforthTweaksHelper/LevelLog": ["levellog_sim", "full_load_sim", "menu_sim"],
     "tools/analyze_leveling_log": ["test_analyze_leveling"], "tests/data/leveling_saved": ["test_analyze_leveling"],
     "addon/DufforthTweaksHelper/Pet": ["pets_sim", "full_load_sim", "menu_sim"],
+    "addon/DufforthTweaksHelper/Mining": ["mining_sim", "full_load_sim", "menu_sim", "locale_sim"], "tools/mining_value": ["test_mining_value", "mining_sim", "test_tools"], "addon/MiningData": ["mining_sim", "full_load_sim", "locale_sim", "test_tools"],
     "addon/DufforthTweaksHelper/Money": ["money_sim", "full_load_sim", "menu_sim"], "tools/money_finder": ["test_money_finder", "money_sim"],
     "tools/build_addon_money": ["test_money_finder", "money_sim"], "catalog/build_pets": ["test_build_pets"],
     "addon/DufforthTweaksHelper/Consumables": ["consumables_sim"], "addon/DufforthTweaksHelper/Gear": ["gear_sim"],
@@ -35,7 +40,7 @@ MAP = {
     "catalog/build_grind": ["test_grind"], "addon/DufforthTweaksHelper/Leveling": ["leveling_sim"],
     "addon/DufforthTweaksHelper/Craft": ["crafting_sim"], "addon/DufforthTweaksHelper/Disenchant": ["de_sim"],
     "addon/DufforthTweaksHelper/AutoDisenchant": ["de_sim"],
-    "addon/DufforthTweaksHelper/Menu": ["menu_sim"], "addon/DufforthTweaksHelper/Locale": ["locale_sim", "full_load_sim"], "addon/DufforthTweaksHelper/Core": ["menu_sim", "full_load_sim"],
+    "addon/DufforthTweaksHelper/Menu": ["menu_sim", "locale_sim", "full_load_sim"], "addon/DufforthTweaksHelper/Locale": ["locale_sim", "full_load_sim"], "addon/DufforthTweaksHelper/Core": ["menu_sim", "full_load_sim"],
     "addon/DufforthTweaksHelper/DufforthTweaksHelper.toc": ["full_load_sim"],
     "catalog/route_questie": ["test_route_questie"], "catalog/route_forever": ["test_route_forever", "test_route_questie"],
     "tools/extract_questie": ["test_route_questie"],

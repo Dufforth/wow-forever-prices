@@ -150,6 +150,96 @@ lua.execute("CR.craft(1)")
 check("craft view: Craft makes one", lua.eval("CRAFTED") == 1)
 check("craft view: no profession window, no Craft", lua.eval("DufforthTweaksHelperCrafting.CraftFor({ spell = 9, name = 'x' })") is None)
 
+# Bind on Pickup gear can't be mailed to an enchanter alt (user, 2026-11-29: "why is showing me items i cannot send to my DE alt").
+lua.execute("""
+DufforthTweaksHelperCrafts = {
+  { 200, 1, 125, 950, 1, 3, 30, 4, 0, "Bound Helm", { 1, 1 } },
+  { 201, 1, 30, 951, 1, 2, 30, 4, 0, "Open Shield", { 1, 1 } },
+}
+DufforthTweaksHelperBoP = { [950] = true }
+""")
+fresh = C.Known("Testchar")
+
+
+def view(professions):
+    rows = C.Recommend(lua.table_from(professions), fresh, options, market, g.DufforthTweaksHelperPrices)
+    return {rows[i].name: rows[i].who for i in range(1, len(rows) + 1)}, rows.hidden
+
+
+check("blacksmith without Enchanting: no BoP row, BoE goes to the enchanter, one hidden",
+      view({"Blacksmithing": 189}) == ({"Open Shield": "mail"}, 1))
+check("same blacksmith with Enchanting disenchants both",
+      view({"Blacksmithing": 189, "Enchanting": 200}) == ({"Bound Helm": "self", "Open Shield": "self"}, 0))
+check("Enchanting too low for the item: BoP hidden, BoE mailed",
+      view({"Blacksmithing": 189, "Enchanting": 1}) == ({"Open Shield": "mail"}, 1))
+
+# What the user sees on the tab: the summary or empty line says why, the hover says who disenchants.
+lua.execute("""
+TIP = {}
+GameTooltip = { SetOwner = function() end, Show = function() end, Hide = function() end, AddLine = function(_, t) TIP[#TIP + 1] = t end,
+  AddDoubleLine = function(_, a, b) TIP[#TIP + 1] = a .. " = " .. tostring(b) end }
+local function any()
+  local o = { text = "", scripts = {} }
+  return setmetatable(o, { __index = function(_, k)
+    if k == "SetText" then return function(s, t) s.text = t end end
+    if k == "SetScript" then return function(s, n, f) s.scripts[n] = f end end
+    if k == "CreateFontString" or k == "CreateTexture" then return function() return any() end end
+    if k == "IsVisible" then return function() return true end end
+    if k == "GetHeight" then return function() return 400 end end
+    if k:match("^%u") then return function() end end
+  end })
+end
+LINES = {}
+CreateFrame = function(kind, _, parent) local f = any(); if kind == "Button" and parent == PANEL then LINES[#LINES + 1] = f end; return f end
+PANEL = any()
+DufforthTweaksHelper.ArrowButton = function() return any() end
+DufforthTweaksHelper.MarketName = function() return "forever.normal.horde.us" end
+DufforthTweaksHelper.CharacterKey = function() return "Testalt" end
+DufforthTweaksHelper.Professions = function() return { Blacksmithing = 189 } end
+DufforthTweaksHelperLocale = DufforthTweaksHelperLocale or { Prof = function(p) return p end }
+DufforthTweaksHelperCrafting.BuildPanel(PANEL, 450)
+DufforthTweaksHelperCrafting.Refresh()
+""")
+check("the summary line says why recipes are hidden", "1 hidden" in lua.eval("PANEL.count.text") and "Bind on Pickup" in lua.eval("PANEL.count.text"))
+lua.execute("LINES[1].scripts.OnEnter(LINES[1])")
+check("hover: mail it to your enchanter", "mail to your enchanter" in lua.eval("table.concat(TIP, '|')"))
+lua.execute("DufforthTweaksHelperCrafts[2] = nil; DufforthTweaksHelperCrafting.Refresh()")
+check("empty list says why in plain words", "Bind on Pickup" in lua.eval("PANEL.empty.text") and "mail" in lua.eval("PANEL.empty.text"))
+lua.execute("TIP = {}; DufforthTweaksHelper.Professions = function() return { Blacksmithing = 189, Enchanting = 200 } end; DufforthTweaksHelperCrafting.Refresh(); LINES[1].scripts.OnEnter(LINES[1])")
+check("hover: you disenchant it", "you disenchant it" in lua.eval("table.concat(TIP, '|')"))
+check("the shipped recipes mark Crusader's Chain Helm as Bind on Pickup", "[250502]=true" in source("Crafts.lua"))
+
+# ---- UDD: an alt's first visit to the same profession must not inherit the main's recipes ----
+lua.execute(r"""
+DufforthTweaksHelperDB = { crafting = { known = {
+  ["Testchar-"] = { spells = { [100] = true }, scanned = { Tailoring = true } },
+  ["Testchar-Realm"] = { spells = { [100] = true }, scanned = { Tailoring = true } } } } }
+WHO = "Player-1-000A"
+UnitGUID = function() return WHO end
+UnitName = function() return "Testchar", "Mainlast" end
+DufforthTweaksHelper.CharacterKey = nil
+TRADE = { { "Green Robe", "optimal", "|cff|Henchant:100|h[x]|h|r" }, { "Blue Hat", "optimal", "|cff|Henchant:101|h[x]|h|r" } }
+MAIN = DufforthTweaksHelperCrafting.Known()
+DufforthTweaksHelperCrafting.ScanOpenProfession()
+""")
+check("old first-name lists are dropped once (owner can't be told apart)", lua.eval("DufforthTweaksHelperDB.crafting.known['Testchar-'] == nil and DufforthTweaksHelperDB.crafting.known['Testchar-Realm'] == nil"))
+check("main: scan records the recipes under its own id", lua.eval("MAIN.spells[100] == true and MAIN.spells[101] == true and MAIN.scanned.Tailoring == true"))
+lua.execute('WHO = "Player-1-000B"; ALT = DufforthTweaksHelperCrafting.Known()')
+check("alt at skill 1 (same profession): nothing known, not scanned", lua.eval("next(ALT.spells) == nil and ALT.scanned.Tailoring ~= true"))
+lua.execute("""DufforthTweaksHelperCrafts = { { 100, 2, 50, 900, 1, 2, 30, 4, 0, "Green Robe", { 3, 2, 2, 1 } } }
+DufforthTweaksHelperPrices = { at = 1000, ["forever.normal.horde.us"] = { [1] = 20, [2] = 1, [5] = 500, [11083] = 1000, [11082] = 4000, [11084] = 6000, [900] = 2000 } }""")
+lua.execute("OPT = { onlyKnown = true, onlyProfit = true, showHigher = false }")
+rows = lua.eval("DufforthTweaksHelperCrafting.Recommend({ Tailoring = 100 }, ALT, OPT, 'forever.normal.horde.us', DufforthTweaksHelperPrices)")
+check("alt: 'Only recipes I know' hides nothing before its first scan (Green Robe still listed)", rows[1] is not None and rows[1].name == "Green Robe")
+check("alt: Green Robe is not labelled known and the profession is unscanned", rows[1].known is False and rows[1].scanned is False)
+lua.execute('WHO = "Player-1-000A"; MROWS = DufforthTweaksHelperCrafting.Recommend({ Tailoring = 100 }, DufforthTweaksHelperCrafting.Known(), OPT, "forever.normal.horde.us", DufforthTweaksHelperPrices); WHO = "Player-1-000B"')
+check("main: Green Robe is known", lua.eval("MROWS[1].known == true"))
+lua.execute('DufforthTweaksHelperCrafting.ScanOpenProfession(); WHO = "Player-1-000A"')
+check("main's list is unchanged after the alt scanned", lua.eval("DufforthTweaksHelperCrafting.Known() == MAIN and MAIN.spells[101] == true"))
+# same first name: UnitName is the first name only, so the old key was identical
+lua.execute('UnitName = function() return "Testchar" end; WHO = "Player-1-000C"; TWIN = DufforthTweaksHelperCrafting.Known()')
+check("two characters sharing a first name keep separate lists", lua.eval("TWIN ~= MAIN and next(TWIN.spells) == nil and TWIN.scanned.Tailoring ~= true"))
+
 if fails:
     sys.exit(f"{len(fails)} failed")
 print("all passed")

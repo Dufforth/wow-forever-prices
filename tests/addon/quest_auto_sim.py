@@ -1,6 +1,7 @@
 """Auto accept and turn-in (QuestAuto.lua) outside the game: which quest windows it answers, with a fake
 game. User (2026-11-13): "i want to auto accept and turn in the quest"."""
 import sys
+from parts import names as parts_of
 from pathlib import Path
 
 import lupa.lua51 as L
@@ -47,7 +48,7 @@ DufforthTweaksHelperGuideData = { quests = {
 }, routes = { Durotar = { steps = { { "accept", 100 }, { "turnin", 100 }, { "accept", 101 }, { "turnin", 101 } } } }, uiMaps = {} }
 DufforthTweaksHelperGuideUI = { RouteName = function() return "Durotar" end }
 """)
-lua.execute((ADDON / "Guide.lua").read_text(encoding="utf-8"))
+[lua.execute((ADDON / _p).read_text(encoding="utf-8")) for _p in parts_of("Guide.lua")]
 lua.execute((ADDON / "QuestAuto.lua").read_text(encoding="utf-8"))
 
 

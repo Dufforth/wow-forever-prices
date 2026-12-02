@@ -46,9 +46,6 @@ step
     .goto 1411/1,-2.0,2.0,40,0
     .complete 1,1
 step
-    .group 3
-    .accept 98
-step
     .xp 5+1200
     .zoneskip Orgrimmar,1
     +Equip the axe
@@ -66,6 +63,9 @@ step
     .deathskip
     .abandon 7
     .skipgossip 3881,1
+step
+    .group 3
+    .accept 98
 ]])
 RXPGuides.RegisterGuide([[
 #group RestedXP Forever Guide (H)
@@ -99,9 +99,17 @@ class StepsTest(unittest.TestCase):
         self.steps = steps(self.known[(MAIN, "1-6 Durotar")][1], 1, part=0)[0]
 
     def test_one_step_per_rxp_step_variants_filtered(self):
-        # #hardcore (hardcore off on Forever) and .group (group quests off) steps go; class tags stay for the game to judge
-        self.assertEqual(len(self.steps), 7)
+        # #hardcore (hardcore off on Forever) steps go; class tags stay for the game to judge
+        self.assertEqual(len(self.steps), 8)
         self.assertEqual(self.steps[1]["tag"], "Hunter")
+
+    def test_group_steps_kept_flagged_with_restedxp_text(self):
+        # Group quest steps stay (RestedXP's "group quests" setting is the player's, read in the game; user's is on,
+        # 2026-11-28 screenshot: RestedXP on the Dun Garok group step 76) with RestedXP's own warning line.
+        group = [s for s in self.steps if s.get("group")]
+        self.assertEqual(len(group), 1)
+        self.assertEqual(group[0]["e"][0], ["text", ["Do NOT attempt this quest unless you are in a group of at least 3"], ""])
+        self.assertEqual([e[0] for e in group[0]["e"]], ["text", "accept"])
 
     def test_elements_kept_whole_in_order(self):
         first = self.steps[0]
@@ -135,13 +143,13 @@ class StepsTest(unittest.TestCase):
 
     def test_route_chain_and_dungeon_include(self):
         main = route_steps(self.known, "Durotar")
-        self.assertEqual(len(main), 8)
+        self.assertEqual(len(main), 9)  # the group quest step is kept (flagged)
         self.assertEqual(main[-1]["p"], 1)
         self.assertEqual(main[-1]["part"], "6-10 Durotar")
         dun = route_steps(self.known, "Durotar", dungeons=True)
         # The dungeon guide's first step includes the whole main part, then its own dungeon step
-        self.assertEqual(len(dun), 7 + 1 + 1)
-        self.assertEqual(dun[7]["e"][0], ["accept", ["50"], ""])
+        self.assertEqual(len(dun), 8 + 1 + 1)  # main part (group step kept) + dungeon step + next part
+        self.assertEqual(dun[8]["e"][0], ["accept", ["50"], ""])
 
 
 class TextTest(unittest.TestCase):
@@ -176,7 +184,8 @@ class RowsTest(unittest.TestCase):
                                                            None, {"area": {1234: "Razor Hill"}, "map": {}})
 
     def test_records_and_rows_line_up(self):
-        self.assertEqual(len(self.recs), 8)
+        self.assertEqual(len(self.recs), 9)
+        self.assertEqual([r.get("g") for r in self.recs].count(1), 1)  # the group quest step's record says so
         for n, rec in enumerate(self.recs, 1):
             for i in range(rec.get("a", 1), rec.get("b", 0) + 1):
                 self.assertEqual(self.rows[i - 1][10], n)

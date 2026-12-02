@@ -157,9 +157,29 @@ def _xprate_ok(value):
     return lo <= 1 <= hi
 
 
+GROUP_N = "Do NOT attempt this quest unless you are in a group of at least %d"
+GROUP_ANY = "This step is meant to be completed as a group, be careful"
+
+
+def _group_text(elements):
+    """RestedXP's text for ".group [N] [>> text]" (functions.lua group): its own text, else "Do NOT attempt ... at least
+    N" for N > 0, else (no number) the "meant to be completed as a group" line when the step has .complete or .collect."""
+    out, kills = [], any(e[0] in ("complete", "collect") for e in elements)
+    for e in elements:
+        if e[0] != "grouptext":
+            out.append(e)
+            continue
+        n = re.match(r"(\d+)", e[1][0]) if e[1] and e[1][0] else None
+        text = e[3] if len(e) > 3 else GROUP_N % int(n.group(1)) if n and int(n.group(1)) > 0 else None if n else GROUP_ANY if kills else None
+        if text:
+            out.append(["text", [text], e[2]])
+    return out
+
+
 def _shown(tags):
-    """RestedXP's IsStepShown for the step tags (#name value) with Forever's default settings."""
-    if "hardcore" in tags or "hardcoreserver" in tags or "ssf" in tags or "som" in tags or "group" in tags:
+    """RestedXP's IsStepShown for the step tags (#name value) with Forever's default settings. Group quest steps are
+    kept (flag "group"): RestedXP's "group quests" setting is the player's, read in the game."""
+    if "hardcore" in tags or "hardcoreserver" in tags or "ssf" in tags or "som" in tags:
         return False
     if "season" in tags and not _season_ok(tags["season"]):
         return False
@@ -240,7 +260,10 @@ def steps(body, level, part=0, name=""):
             etag, raw = m.group(1), m.group(2).split(">>", 1)[0]
             said = m.group(2).split(">>", 1)[1].strip() if ">>" in m.group(2) else ""
             if etag == "group":
-                tags["group"] = ""
+                # A group quest step (functions.lua group): shown only with RestedXP's "group quests" setting on, which
+                # the game reads; a line tag ("<< !Hunter") makes it a group step for those classes only. Its text line.
+                st.setdefault("group", ltag or 1)
+                st["e"].append(["grouptext", [raw.strip()], ltag] + ([said] if said else []))
             elif etag == "dungeon":
                 tags.setdefault("dungeon", raw.strip())
             elif etag in KEPT:
@@ -249,6 +272,7 @@ def steps(body, level, part=0, name=""):
                     st["e"].append([etag, args, ltag] + ([said] if said else []))  # RestedXP's text for the line
         if not _shown(tags):
             continue
+        st["e"] = _group_text(st["e"])
         for e in st["e"]:
             if e[0] == "xp" and not e[2] and len(e[1]) == 1:  # a reach-level step raises the route's level from here
                 lv = re.match(r"(\d+)", e[1][0])
@@ -261,6 +285,7 @@ def steps(body, level, part=0, name=""):
         st["sticky"] = "sticky" in tags or "completewith" in tags
         st["loop"] = "loop" in tags
         st["optional"] = "optional" in tags
+        st["hidewindow"] = "hidewindow" in tags  # RestedXP shows it nowhere (GuideWindow IsFrameShown)
         if "dungeon" in tags:
             st["dungeon"] = tags["dungeon"]
         if "include" in tags:

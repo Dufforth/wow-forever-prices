@@ -5,6 +5,7 @@ nothing logged for other classes.
     python tests/addon/hunter_sim.py
 """
 import os
+from parts import names, expand
 import sys
 
 import lupa.lua51 as L
@@ -37,7 +38,7 @@ GetNumMacros = function() return 0, 2 end
 GetMacroInfo = function(i) if MACROTEXT[i] then return "M" .. i, 1, MACROTEXT[i] end end
 """)
 lua.execute(source("Core.lua"))
-lua.execute(source("Warrior.lua"))
+[lua.execute(source(_p)) for _p in names("Warrior.lua")]
 lua.execute(source("Hunter.lua"))
 g = lua.globals()
 H = g.DufforthTweaksHelperHunter
@@ -152,13 +153,14 @@ FULL = ("Hunter's Mark", "Summon Hawk", "Aimed Shot", "Arcane Shot", "Raptor Str
 full = lines_of(H.BuildLines(known(*FULL)))
 check("full macro: pet first, a hawk on the first press, the mark in the hawk wait", full == [
     "#showtooltip", "/targetenemy [noharm][dead]", "/petattack",
-    "/castsequence reset=combat Summon Hawk,Hunter's Mark,Summon Hawk,Arcane Shot,Summon Hawk,Summon Hawk,Arcane Shot",
+    "/castsequence reset=combat Summon Hawk,Hunter's Mark,Summon Hawk,nil",
     "/cast Raptor Strike", "/cast !Auto Shot", "/cast Mongoose Bite"], full)
 body = "\n".join(lines_of(H.Fit(known(*FULL))))
 check("full macro fits 255 and keeps the Auto Shot line whole", len(body) <= 255 and "/cast !Auto Shot" in body, len(body))
 check("#showtooltip stays (else the button shows a question mark) and Mongoose Bite fits", body.startswith("#showtooltip") and "Mongoose" in body, len(body))
 check("no Aimed Shot (short farming fights; it stalled the button in melee)", "Aimed Shot" not in body)
 check("Hunter's Mark once per pull, inside the plan", body.count("Hunter's Mark") == 1)
+check("no Arcane Shot in the button (it can't go in melee and stalled the hawks)", "Arcane" not in body, body)
 
 
 def plan(alive, cd):
@@ -177,9 +179,8 @@ def never_three(alive, cd):
     return True, None
 
 
-check("two hawks still out (3 s and 9 s left): mark, Arcane Shot, then hawks as they run out",
-      plan([3, 9], 0)[0] == ["Hunter's Mark", "Arcane Shot", "Summon Hawk", "Summon Hawk", "Arcane Shot", "Summon Hawk", "Summon Hawk"],
-      plan([3, 9], 0))
+check("two hawks still out (3 s and 9 s left): the mark only, then stop",
+      plan([3, 9], 0)[0] == ["Hunter's Mark", "nil"], plan([3, 9], 0))
 check("one hawk out, shared cooldown 2 s: mark first, then the hawk", plan([10], 2)[0][:2] == ["Hunter's Mark", "Summon Hawk"], plan([10], 2))
 bad = [r for r in (never_three([a, b2], c) for a in range(0, 19, 3) for b2 in range(0, 19, 3) for c in (0, 2, 5)) if not r[0]]
 bad += [r for r in (never_three([a], c) for a in range(0, 19) for c in (0, 3, 6)) if not r[0]]
@@ -247,13 +248,13 @@ check("after the hawk: Hunter's Mark (fills the shared cooldown)", pick() == "Hu
 at(902); cast(1)                                   # mark
 check("after the mark: the second hawk", pick() == "Summon Hawk", pick())
 at(907); cast(2)                                   # hawk 2 at 1007
-READY["value"] = lambda n: n != "Arcane Shot"      # in melee
-check("in melee, Arcane Shot can't go: Raptor Strike", pick() == "Raptor Strike", pick())
+READY["value"] = lambda n: True
+check("after both hawks: Raptor Strike, nothing left to stall on", pick() == "Raptor Strike", pick())
 READY["value"] = lambda n: n not in ("Arcane Shot", "Raptor Strike")
 check("nothing else ready: Auto Shot (no '!' in the name)", pick() == "Auto Shot", pick())
 READY["value"] = lambda n: True
 at(910); event("PLAYER_REGEN_ENABLED")             # chained pull 3 s later, both hawks still out
-check("between pulls the macro is rewritten for the hawks still out", "reset=combat Hunter's Mark,Arcane Shot,Summon Hawk" in g.BODY, g.BODY)
+check("between pulls the macro is rewritten for the hawks still out", "reset=combat Hunter's Mark,nil" in g.BODY, g.BODY)
 check("so the next pull starts with the mark, not a third hawk", pick() == "Hunter's Mark", pick())
 lua.execute("for _, t in ipairs(TIMERS) do PENDING = t end")
 at(930)

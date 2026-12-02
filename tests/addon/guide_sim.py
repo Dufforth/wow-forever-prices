@@ -2,6 +2,8 @@
 advice, class and dungeon quests, gray quests in your log. The game is a fake adapter, so every case
 is exact; one case uses a real Tauren Druid's state (level 14 in the Barrens) against the real data."""
 import sys
+from parts import names as parts_of
+from parts import names as parts_of
 from pathlib import Path
 
 import lupa.lua51 as L
@@ -20,7 +22,7 @@ def check(label, cond, detail=""):
 def runtime():
     lua = L.LuaRuntime(unpack_returned_tuples=True)
     for _loc in ("Locale.lua", "LocaleES.lua"): lua.execute((__import__("pathlib").Path(__file__).resolve().parents[2] / "addon" / "DufforthTweaksHelper" / _loc).read_text(encoding="utf-8"))
-    lua.execute((ADDON / "Guide.lua").read_text(encoding="utf-8"))
+    [lua.execute((ADDON / _p).read_text(encoding="utf-8")) for _p in parts_of("Guide.lua")]
     lua.execute("""
 G = DufforthTweaksHelperGuide
 -- A fake game: level, class bit, race, completed quests, quest log, finished objectives, zone.
@@ -762,8 +764,8 @@ C_SuperTrack = { SetSuperTrackedUserWaypoint = function() end }
 """)
 ui.execute(FIXTURE)
 ui.execute("DufforthTweaksHelperGuideData = DATA")
-ui.execute((ADDON / "Guide.lua").read_text(encoding="utf-8"))
-ui.execute((ADDON / "GuideUI.lua").read_text(encoding="utf-8"))
+[ui.execute((ADDON / _p).read_text(encoding="utf-8")) for _p in parts_of("Guide.lua")]
+[ui.execute((ADDON / _p).read_text(encoding="utf-8")) for _p in parts_of("GuideUI.lua")]
 ui.execute("GU = DufforthTweaksHelperGuideUI; GU.Refresh()")
 box = ui.eval("DufforthTweaksHelperGuideBox")
 check("box: shows the current step as an action", box is not None and "Talk to" in str(box.step.text) and "Boars" in str(box.step.text), box and box.step.text)
@@ -773,7 +775,8 @@ check("box: the active steps on top", len(shown_blocks) >= 2, len(shown_blocks))
 check("box: each block has its step number", "Step 2" in str(box.blocks[2].header.text), box.blocks[2].header.text)
 check("box: says which step and where, briefly", "Step 1" in str(box.title.text) and "40, 60" in str(box.title.text)
       and "of 12" not in str(box.title.text) and "PICK UP" not in str(box.title.text), box and box.title.text)
-check("box: puts a map pin on the step", ui.eval("#PINS") == 1 and ui.eval("PINS[1].map") == 1411 and abs(ui.eval("PINS[1].x") - 0.40) < 1e-9)
+check("box: no game map waypoint (user, 2026-11-28: it blocks the map); the arrow points at the step",
+      ui.eval("#PINS") == 0 and ui.eval("GU.target ~= nil"))
 ui.execute("box = DufforthTweaksHelperGuideBox; box.skip.scripts.OnClick(box.skip)")
 check("box: Skip goes to the next step", "Step 1" not in str(box.title.text), box.title.text)
 ui.execute("box.back.scripts.OnClick(box.back)")
@@ -790,15 +793,14 @@ check("waiting: once it's done, the block is normal again", "after step" not in 
 ui.execute("COMPLETE[1] = nil; LOG = SAVED_LOG; GU.Refresh()")
 ui.execute("LOG = { [1] = true }; GU.Refresh()")
 check("adapter: a quest in your log moves the guide to its objective", "Kill 8 Boar" in str(box.step.text), box.step.text)
-check("pin: killing across an area clears the pin and the arrow has no target", ui.eval("CLEARED") >= 1 and ui.eval("GU.target") is None,
-      (ui.eval("CLEARED"), ui.eval("GU.target")))
+check("pin: killing across an area, the arrow has no target", ui.eval("GU.target") is None, ui.eval("GU.target"))
 check("box: the game's count in the action line, no repeated line", "3/8" in str(box.blocks[1].action.text) and str(box.blocks[1].lines.text) in ("", "None"),
       box.blocks[1].lines.text)
 ui.execute("COMPLETE = { [1] = true }; GU.Refresh()")
 check("adapter: finished objectives: turn in", "Turn in" in str(box.step.text), box.step.text)
 ui.execute("DONE = { [1] = true }; LOG = {}; COMPLETE = {}; LEVEL = 2; GU.Refresh()")
 check("adapter: completed quests are passed by", "More Boars" in str(box.step.text) and "Talk to" in str(box.step.text), box.step.text)
-check("box: a new pin for the new step", ui.eval("#PINS") >= 2)
+check("box: still no game waypoint on a new step", ui.eval("#PINS") == 0)
 ui.execute("GU.SetShown(false)")
 check("box: can be hidden, and remembers", box.shown is False and ui.eval("DufforthTweaksHelperDB.guide.shown") is False)
 ui.execute("GU.SetShown(true)")
@@ -815,8 +817,8 @@ def nums():
 bar = ui.eval("DufforthTweaksHelperGuideBar")
 cur = ui.eval("GU.model:Current()")
 who = ui.eval(f"GU.TargetName(GU.model, {cur})")
-check("target: a button that targets who the step is about", who is not None and bar.target.attrs["macrotext"] == "/cleartarget\n/targetexact " + who,
-      (who, bar.target.attrs["macrotext"] if bar else None))
+check("target: a button that targets who the step is about", who is not None and bar.buttons[1].attrs["macrotext"] == "/cleartarget\n/targetexact " + who,
+      (who, bar.buttons[1].attrs["macrotext"] if bar else None))
 check("target: secure and works on key down", ui.eval("DufforthTweaksHelperGuideTarget") is not None)
 
 # Box options (user, 2026-11-14).
@@ -902,7 +904,7 @@ ui.execute("box.hide.scripts.OnClick(box.hide)")
 check("minimize: X leaves the round icon, not nothing", box.shown is False and ui.eval("DufforthTweaksHelperGuideIcon").shown is True)
 check("minimize: the icon carries the current step", "Step" in str(ui.eval("DufforthTweaksHelperGuideIcon").num.text))
 check("icon: round hover glow and a round badge on a ring (user: no square)", ui.eval("DufforthTweaksHelperGuideIcon.ring ~= nil")
-      and "TempPortraitAlphaMask" in source_text("GuideUI.lua") and "UI-Minimap-ZoomButton-Highlight" not in source_text("GuideUI.lua"))
+      and "TempPortraitAlphaMask" in "".join(source_text(_p) for _p in parts_of("GuideUI.lua")) and "UI-Minimap-ZoomButton-Highlight" not in "".join(source_text(_p) for _p in parts_of("GuideUI.lua")))
 ui.execute("DufforthTweaksHelperGuideIcon.scripts.OnClick(DufforthTweaksHelperGuideIcon)")
 check("minimize: a click on the icon opens the guide again", box.shown is True and ui.eval("DufforthTweaksHelperGuideIcon").shown is False)
 ui.execute("DufforthTweaksHelperDB.guide.hideInCombat = true; GU.inCombat = true; GU.ApplyLook()")
@@ -911,9 +913,9 @@ ui.execute("DufforthTweaksHelperGuideIcon.scripts.OnClick(DufforthTweaksHelperGu
 check("hide in combat: the icon opens it anyway during the fight", box.shown is True)
 ui.execute("GU.inCombat = false; GU.peek = nil; DufforthTweaksHelperDB.guide.hideInCombat = false; DufforthTweaksHelperDB.guide.collapsed = false; GU.ApplyLook()")
 check("hide in combat: back after the fight", box.shown is True)
-src = source_text("GuideUI.lua")
+src = "".join(source_text(_p) for _p in parts_of("GuideUI.lua"))
 check("minimize in combat: no secure button is anchored to the box (it would lock the box in a fight)",
-      'f.useItem:SetPoint("TOPRIGHT", f.blocks[1]' not in src and 'bar:SetPoint("TOPRIGHT", f, "TOPLEFT"' not in src
+      'bar:SetPoint("TOPRIGHT", f, "TOPLEFT"' not in src
       and "function UI.PlaceSecure" in src)
 # The target and quest item buttons sit in a row UNDER the box (user, 2026-11-27: the box is at the screen's left
 # edge, so a column on its left was off screen). Still anchored to UIParent, placed from the box's screen spot.
@@ -930,8 +932,7 @@ check("bar: under the box, left edges lined up, anchored to the screen (user, 20
       ui.eval("BARPTS[1]") == "TOPLEFT" and ui.eval("BARPTS[2] == UIParent") and ui.eval("BARPTS[3]") == "BOTTOMLEFT"
       and ui.eval("BARPTS[4]") == 10 and ui.eval("BARPTS[5]") < 400, [ui.eval(f"BARPTS[{k}]") for k in (1, 3, 4, 5)])
 ui.execute("for _, k in ipairs({'GetLeft','GetTop','GetBottom','GetEffectiveScale'}) do rawset(box, k, nil) end rawset(UIParent, 'GetEffectiveScale', nil)")
-check("bar: the item buttons go to the right of the target button, in a row",
-      'b:SetPoint("TOPLEFT", bar.target, "TOPRIGHT"' in source_text("GuideUI.lua"))
+check("bar: the item buttons are a bar of their own", ui.eval("DufforthTweaksHelperGuideItemBar ~= nil and DufforthTweaksHelperGuideItemBar ~= DufforthTweaksHelperGuideBar"))
 check("resize: a corner grip", box.grip is not None and box.grip.scripts.OnMouseDown is not None)
 ui.execute("REFRESHES = 0; local r = GU.Refresh; GU.Refresh = function() REFRESHES = REFRESHES + 1; r() end")
 ui.execute("box.grip.scripts.OnMouseDown(box.grip); box.scripts.OnSizeChanged(box, 420, 520)")
@@ -1074,8 +1075,7 @@ ui.execute("C_QuestLog.GetLogIndexForQuestID = nil; GetQuestLogSpecialItemInfo =
 # Click a step card: the pin and the arrow go there; right-click: options (user, 2026-11-15).
 ui.execute("GU.BackToStep(); CARD = DufforthTweaksHelperGuideBox.blocks[2]; CARD_STEP = CARD.group[1]; CARD.scripts.OnMouseUp(CARD, 'LeftButton')")
 check("step click: the arrow goes to that step", ui.eval("GU.override and GU.override.step") == ui.eval("CARD_STEP"), ui.eval("GU.override and GU.override.step"))
-check("step click: and the game's map pin", abs(ui.eval("PINS[#PINS].x * 100") - ui.eval("(select(2, GU.model:Place(CARD_STEP)))")) < 1e-6,
-      (ui.eval("PINS[#PINS].x * 100"), ui.eval("(select(2, GU.model:Place(CARD_STEP)))")))
+check("step click: no game map waypoint", ui.eval("#PINS") == 0)
 ui.execute("GU.BackToStep(); CARD.scripts.OnMouseUp(CARD, 'RightButton')")
 menu = ui.eval("GU.stepMenu")
 labels = [str(r.text) for k, r in sorted(menu.rows.items()) if r.shown] if menu else []
@@ -1131,15 +1131,16 @@ ui.execute("GU.ErrandClicked(FAKE_ERRAND)")
 check("errands: a click on the errand points the arrow there", "Buy water" in str(ui.eval("GU.target and GU.target.text")), ui.eval("GU.target and GU.target.text"))
 ui.execute("GU.Errands = SAVED_ERRANDS; GU.BackToStep()")
 
-# The Start quest button: one click uses the quest's item (Blizzard allows using items only from a click).
+# The item that starts a quest: on the item bar (one click uses it; Blizzard allows using items only from a click).
 ui.execute("SAVED_Q1 = DufforthTweaksHelperGuideData.quests[1]; local q = {} for k, v in pairs(SAVED_Q1) do q[k] = v end "
            "q[14] = 600; q[16] = { 'Old Letter', 'Boar', 10 }; DufforthTweaksHelperGuideData.quests[1] = q; "
            "GetItemCount = function(id) return id == 600 and 1 or 0 end; InCombatLockdown = function() return false end; "
            "SAVED = { DONE, LOG, LEVEL }; DONE, LOG, LEVEL = {}, {}, 1; GU.Refresh()")
-check("item quest: a Start quest button for the item in your bags", box.useItem.shown and box.useItem.item == "item:600",
-      (box.useItem.shown, box.useItem.item))
+first = ui.eval("DufforthTweaksHelperGuideItemBar.buttons[1]")
+check("item quest: the item bar has the item in your bags", first.shown and first.attrs["item"] == "item:600"
+      and ui.eval("DufforthTweaksHelperGuideItemBar.shown"), first.attrs and first.attrs["item"])
 ui.execute("GetItemCount = function() return 0 end; GU.Refresh()")
-check("item quest: no item, no button", not box.useItem.shown)
+check("item quest: no item, no bar", not ui.eval("DufforthTweaksHelperGuideItemBar.shown"))
 ui.execute("DufforthTweaksHelperGuideData.quests[1] = SAVED_Q1; DONE, LOG, LEVEL = SAVED[1], SAVED[2], SAVED[3]; GU.Refresh()")
 
 # Extras you can act on (user: "idk what Satyr Hooves (Ula'elek) means and 9 dungeon quests, nothing I can click"):
@@ -1155,13 +1156,12 @@ ui.execute(f"box.extraRows[{cls[0] if cls else 1}].scripts.OnClick(box.extraRows
 check("extras: a click points the arrow at its giver", ui.eval("GU.target and GU.target.zone") == "Orgrimmar" and "Trainer" in str(ui.eval("GU.target.text")),
       ui.eval("GU.target and GU.target.zone"))
 # Back to your step (user, 2026-11-14: "when i want to go back to my current step waypoint is not changing").
-check("extras: the game's map pin goes to the quest too, and stays there", ui.eval("PINS[#PINS].map") == 1454, ui.eval("PINS[#PINS].map"))
+check("extras: no game map waypoint on the quest either", ui.eval("#PINS") == 0)
 check("extras: a bar says the arrow is on the quest, with a way back", box.viewBar.shown and "Arrow on" in str(box.viewBar.label.text)
       and not box.viewBar.go.shown, box.viewBar.label.text)
 ui.execute("box.viewBar.back.scripts.OnClick(box.viewBar.back)")
 check("extras: back to my step: the arrow is on your step again", ui.eval("GU.override") is None and ui.eval("GU.target and GU.target.zone") != "Orgrimmar",
       ui.eval("GU.target and GU.target.zone"))
-check("extras: and so is the game's map pin", ui.eval("PINS[#PINS].map") != 1454, ui.eval("PINS[#PINS].map"))
 check("extras: the bar goes away", not box.viewBar.shown)
 # Any click about your step brings it back too (user, 2026-11-14: "clicking step 255 waypoint is not coming back").
 CLS = cls[0] if cls else 1
@@ -1173,7 +1173,7 @@ for name, click_lua in (("the map pin button", "box.pin.scripts.OnClick(box.pin)
     ui.execute(f"box.extraRows[{CLS}].scripts.OnClick(box.extraRows[{CLS}])")
     ui.execute(click_lua)
     check(f"extras: {name} leaves the class quest", ui.eval("GU.override") is None and ui.eval("GU.target and GU.target.zone") != "Orgrimmar"
-          and ui.eval("PINS[#PINS].map") != 1454, (ui.eval("GU.target and GU.target.zone"), ui.eval("PINS[#PINS].map")))
+          and ui.eval("#PINS") == 0, (ui.eval("GU.target and GU.target.zone"), ui.eval("#PINS")))
 ui.execute("for k in pairs(DufforthTweaksHelperDB.guide) do DufforthTweaksHelperDB.guide[k] = nil end "
            "for k, v in pairs(SAVED_GUIDE_DB) do DufforthTweaksHelperDB.guide[k] = v end GU.BackToStep()")
 dun = [k for k, t in extra_rows() if "dungeon quest" in t]
@@ -1226,14 +1226,14 @@ check("guides: a zone click moves the guide itself there, not only the list (use
       and ui.eval("DufforthTweaksHelperGuideUI.Saved('Durotar').startAt") == first2, (cur, first2))
 check("guides: the step box shows the chosen part", "3-6 The Barrens" in str(box.progress.label.text), box.progress.label.text)
 check("menu: the extra buttons sit in one Menu, so a narrow box has no overlap (user)",
-      not box.tools.shown and box.menuButton.text == "=", box.menuButton.text)  # a small "=" icon since 4.37.6 (RestedXP size)
+      not box.tools.shown, box.menuButton.text)  # a small "=" icon since 4.37.6 (RestedXP size)
 click("menuButton")
 check("menu: Menu opens the panel with Guides, Auto and the arrow",
       box.tools.shown and "Guides" in str(box.guides.text) and "Auto" in str(box.autoToggle.text)
       and "arrow" in str(box.arrowToggle.text), box.guides.text)
 check("strip: only Best stays next to Menu (user, 2026-11-27: why do I need Steps and the map button)",
-      box.best.text == "Best" and 'L["Steps"], 40, 18' not in source_text("GuideUI.lua")
-      and "INV_Misc_Map_01\"); f.pin:SetPoint" not in source_text("GuideUI.lua"))
+      box.best.text == "Best" and 'L["Steps"], 40, 18' not in "".join(source_text(_p) for _p in parts_of("GuideUI.lua"))
+      and "INV_Misc_Map_01\"); f.pin:SetPoint" not in "".join(source_text(_p) for _p in parts_of("GuideUI.lua")))
 check("menu: 'Show step list' is a switch in the Menu (user, 2026-11-27)",
       ui.eval("rawget(box.stepsButton, 'check') ~= nil") and "step list" in str(box.stepsButton.text), box.stepsButton.text)
 check("menu: 'Back to my step' is a Menu row (user, 2026-11-27)", box.pin.text == "Back to my step", box.pin.text)
@@ -1246,8 +1246,11 @@ check("menu: hovering Guides and zones opens its list beside the Menu, which sta
 check("menu: the list opens on the side with room, never over the Menu (user)",
       ui.eval("GU.SideFor(400, 610, 1920, 230)") == "left" and ui.eval("GU.SideFor(20, 230, 1920, 230)") == "right"
       and ui.eval("GU.SideFor(20, 1800, 1920, 230)") == "below")
-check("guides: the box says which guide you're on (user: they all look the same)", "Leveling" in str(box.progress.label.text),
-      box.progress.label.text)
+ui.execute("DufforthTweaksHelperDB.guide.withDungeons = true; GU.FitProgress(box)")
+check("guides: the box says which guide you're on when it isn't the plain one (user: they all look the same)",
+      "+ dungeons" in str(box.progress.label.text), box.progress.label.text)
+ui.execute("DufforthTweaksHelperDB.guide.withDungeons = false; GU.FitProgress(box)")
+check("guides: the plain guide's name takes no room (user, 2026-11-28)", "Leveling" not in str(box.progress.label.text), box.progress.label.text)
 diff = ui.eval("GU.FirstDifference({ steps = { {'accept',1,'Durotar',0,0,1}, {'accept',2,'Durotar',0,0,5} } }, "
                "{ steps = { {'accept',1,'Durotar',0,0,1}, {'accept',9,'The Barrens',0,0,12} } })")
 check("guides: switching says from which level the routes differ", tuple(diff) == (12, "The Barrens"), diff)
@@ -1354,7 +1357,7 @@ lua2.execute("DATA = DufforthTweaksHelperGuideData")
 # RestedXP's routes run on GuideRx.lua's engine in the game: check the level 14 Druid on it (the old planner model
 # below still plays the questline guides).
 lua3 = runtime()
-lua3.execute((ADDON / "GuideRx.lua").read_text(encoding="utf-8"))
+[lua3.execute((ADDON / _p).read_text(encoding="utf-8")) for _p in parts_of("GuideRx.lua")]
 lua3.execute((ADDON / "GuideData.lua").read_text(encoding="utf-8"))
 lua3.execute("DATA = DufforthTweaksHelperGuideData; GW = GAME({ level = 14, classBit = 1024, raceBit = 32, zone = 'The Barrens', done = { "
              + ", ".join(f"[{i}] = true" for i in COMPLETED) + " }, log = { " + ", ".join(f"[{i}] = true" for i in LOG) + " } })"

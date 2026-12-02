@@ -1,0 +1,1540 @@
+{
+ "source": {
+  "db": "cmangos/classic-db",
+  "commit": "c33f90b8eeb3f8bacb53d5cbfee45075c80b416c",
+  "build": "1.60.1.70862"
+ },
+ "ranks": {
+  "Alchemy": {
+   "75": {
+    "how": "t",
+    "level": 10,
+    "skill": 50,
+    "places": [
+     {
+      "npc": 1386,
+      "name": "Rogvar",
+      "side": "H",
+      "zone": "Swamp of Sorrows",
+      "x": 48.5,
+      "y": 55.8,
+      "map": 1435,
+      "cost": 450
+     },
+     {
+      "npc": 2391,
+      "name": "Serge Hinott",
+      "side": "H",
+      "zone": "Hillsbrad Foothills",
+      "x": 61.6,
+      "y": 19.2,
+      "map": 1424,
+      "cost": 450
+     },
+     {
+      "npc": 3347,
+      "name": "Yelmak",
+      "side": "H",
+      "zone": "Orgrimmar",
+      "x": 56.8,
+      "y": 33.0,
+      "map": 1454,
+      "cost": 450
+     },
+     {
+      "npc": 3964,
+      "name": "Kylanna",
+      "side": "A",
+      "zone": "Ashenvale",
+      "x": 50.9,
+      "y": 67.1,
+      "map": 1440,
+      "cost": 450
+     },
+     {
+      "npc": 4160,
+      "name": "Ainethil",
+      "side": "A",
+      "zone": "Darnassus",
+      "x": 54.9,
+      "y": 24.0,
+      "map": 1457,
+      "cost": 450
+     },
+     {
+      "npc": 4609,
+      "name": "Doctor Marsh",
+      "side": "H",
+      "zone": "Undercity",
+      "x": 50.9,
+      "y": 74.6,
+      "map": 1458,
+      "cost": 450
+     },
+     {
+      "npc": 4611,
+      "name": "Doctor Herbert Halsey",
+      "side": "H",
+      "zone": "Undercity",
+      "x": 47.8,
+      "y": 73.3,
+      "map": 1458,
+      "cost": 450
+     },
+     {
+      "npc": 4900,
+      "name": "Alchemist Narett",
+      "side": "A",
+      "zone": "Dustwallow Marsh",
+      "x": 63.9,
+      "y": 47.6,
+      "map": 1445,
+      "cost": 450
+     },
+     {
+      "npc": 5177,
+      "name": "Tally Berryfizz",
+      "side": "A",
+      "zone": "Ironforge",
+      "x": 66.6,
+      "y": 55.7,
+      "map": 1455,
+      "cost": 450
+     },
+     {
+      "npc": 5499,
+      "name": "Lilyssia Nightbreeze",
+      "side": "A",
+      "zone": "Stormwind City",
+      "x": 55.7,
+      "y": 86.1,
+      "map": 1453,
+      "cost": 450
+     },
+     {
+      "npc": 7948,
+      "name": "Kylanna Windwhisper",
+      "side": "A",
+      "zone": "Feralas",
+      "x": 32.6,
+      "y": 43.8,
+      "map": 1444,
+      "cost": 450
+     },
+     {
+      "npc": 11042,
+      "name": "Sylvanna Forestmoon",
+      "side": "A",
+      "zone": "Darnassus",
+      "x": 56.4,
+      "y": 24.2,
+      "map": 1457,
+      "cost": 450
+     }
+    ]
+   },
+   "150": {
+    "how": "t",
+    "level": 20,
+    "skill": 125,
+    "places": [
+     {
+      "npc": 1386,
+      "name": "Rogvar",
+      "side": "H",
+      "zone": "Swamp of Sorrows",
+      "x": 48.5,
+      "y": 55.8,
+      "map": 1435,
+      "cost": 5000
+     },
+     {
+      "npc": 4160,
+      "name": "Ainethil",
+      "side": "A",
+      "zone": "Darnassus",
+      "x": 54.9,
+      "y": 24.0,
+      "map": 1457,
+      "cost": 5000
+     },
+     {
+      "npc": 4611,
+      "name": "Doctor Herbert Halsey",
+      "side": "H",
+      "zone": "Undercity",
+      "x": 47.8,
+      "y": 73.3,
+      "map": 1458,
+      "cost": 5000
+     },
+     {
+      "npc": 7948,
+      "name": "Kylanna Windwhisper",
+      "side": "A",
+      "zone": "Feralas",
+      "x": 32.6,
+      "y": 43.8,
+      "map": 1444,
+      "cost": 5000
+     }
+    ]
+   },
+   "225": {
+    "how": "t",
+    "level": 35,
+    "skill": 200,
+    "places": [
+     {
+      "npc": 1386,
+      "name": "Rogvar",
+      "side": "H",
+      "zone": "Swamp of Sorrows",
+      "x": 48.5,
+      "y": 55.8,
+      "map": 1435,
+      "cost": 45000
+     },
+     {
+      "npc": 7948,
+      "name": "Kylanna Windwhisper",
+      "side": "A",
+      "zone": "Feralas",
+      "x": 32.6,
+      "y": 43.8,
+      "map": 1444,
+      "cost": 45000
+     }
+    ]
+   }
+  },
+  "Blacksmithing": {
+   "75": {
+    "how": "t",
+    "level": 10,
+    "skill": 50,
+    "places": [
+     {
+      "npc": 1383,
+      "name": "Snarl",
+      "side": "H",
+      "zone": "Orgrimmar",
+      "x": 79.6,
+      "y": 23.3,
+      "map": 1454,
+      "cost": 450
+     },
+     {
+      "npc": 2836,
+      "name": "Brikk Keencraft",
+      "side": "",
+      "zone": "Stranglethorn Vale",
+      "x": 29.0,
+      "y": 75.6,
+      "map": 1434,
+      "cost": 450
+     },
+     {
+      "npc": 2998,
+      "name": "Karn Stonehoof",
+      "side": "H",
+      "zone": "Thunder Bluff",
+      "x": 39.4,
+      "y": 55.1,
+      "map": 1456,
+      "cost": 450
+     },
+     {
+      "npc": 3136,
+      "name": "Clarise Gnarltree",
+      "side": "A",
+      "zone": "Duskwood",
+      "x": 74.0,
+      "y": 48.5,
+      "map": 1431,
+      "cost": 450
+     },
+     {
+      "npc": 3355,
+      "name": "Saru Steelfury",
+      "side": "H",
+      "zone": "Orgrimmar",
+      "x": 82.3,
+      "y": 23.0,
+      "map": 1454,
+      "cost": 450
+     },
+     {
+      "npc": 3478,
+      "name": "Traugh",
+      "side": "H",
+      "zone": "The Barrens",
+      "x": 51.3,
+      "y": 28.9,
+      "map": 1413,
+      "cost": 450
+     },
+     {
+      "npc": 4258,
+      "name": "Bengus Deepforge",
+      "side": "A",
+      "zone": "Ironforge",
+      "x": 52.5,
+      "y": 41.5,
+      "map": 1455,
+      "cost": 450
+     },
+     {
+      "npc": 4596,
+      "name": "James Van Brunt",
+      "side": "H",
+      "zone": "Undercity",
+      "x": 61.3,
+      "y": 30.6,
+      "map": 1458,
+      "cost": 450
+     },
+     {
+      "npc": 5511,
+      "name": "Therum Deepforge",
+      "side": "A",
+      "zone": "Stormwind City",
+      "x": 63.7,
+      "y": 37.0,
+      "map": 1453,
+      "cost": 450
+     },
+     {
+      "npc": 10276,
+      "name": "Rotgath Stonebeard",
+      "side": "A",
+      "zone": "Ironforge",
+      "x": 52.4,
+      "y": 42.6,
+      "map": 1455,
+      "cost": 450
+     }
+    ]
+   },
+   "150": {
+    "how": "t",
+    "level": 20,
+    "skill": 125,
+    "places": [
+     {
+      "npc": 2836,
+      "name": "Brikk Keencraft",
+      "side": "",
+      "zone": "Stranglethorn Vale",
+      "x": 29.0,
+      "y": 75.6,
+      "map": 1434,
+      "cost": 4500
+     },
+     {
+      "npc": 3355,
+      "name": "Saru Steelfury",
+      "side": "H",
+      "zone": "Orgrimmar",
+      "x": 82.3,
+      "y": 23.0,
+      "map": 1454,
+      "cost": 4500
+     },
+     {
+      "npc": 4258,
+      "name": "Bengus Deepforge",
+      "side": "A",
+      "zone": "Ironforge",
+      "x": 52.5,
+      "y": 41.5,
+      "map": 1455,
+      "cost": 4500
+     }
+    ]
+   },
+   "225": {
+    "how": "t",
+    "level": 35,
+    "skill": 200,
+    "places": [
+     {
+      "npc": 2836,
+      "name": "Brikk Keencraft",
+      "side": "",
+      "zone": "Stranglethorn Vale",
+      "x": 29.0,
+      "y": 75.6,
+      "map": 1434,
+      "cost": 50000
+     }
+    ]
+   }
+  },
+  "Cooking": {
+   "75": {
+    "how": "t",
+    "level": 10,
+    "skill": 50,
+    "places": [
+     {
+      "npc": 1355,
+      "name": "Cook Ghilm",
+      "side": "A",
+      "zone": "Dun Morogh",
+      "x": 68.4,
+      "y": 54.5,
+      "map": 1426,
+      "cost": 500
+     },
+     {
+      "npc": 1382,
+      "name": "Mudduk",
+      "side": "H",
+      "zone": "Stranglethorn Vale",
+      "x": 31.3,
+      "y": 28.0,
+      "map": 1434,
+      "cost": 500
+     },
+     {
+      "npc": 1430,
+      "name": "Tomas",
+      "side": "A",
+      "zone": "Elwynn Forest",
+      "x": 44.4,
+      "y": 66.0,
+      "map": 1429,
+      "cost": 500
+     },
+     {
+      "npc": 1699,
+      "name": "Gremlock Pilsnor",
+      "side": "A",
+      "zone": "Dun Morogh",
+      "x": 47.7,
+      "y": 52.3,
+      "map": 1426,
+      "cost": 500
+     },
+     {
+      "npc": 3026,
+      "name": "Aska Mistrunner",
+      "side": "H",
+      "zone": "Thunder Bluff",
+      "x": 50.7,
+      "y": 53.1,
+      "map": 1456,
+      "cost": 500
+     },
+     {
+      "npc": 3067,
+      "name": "Pyall Silentstride",
+      "side": "H",
+      "zone": "Mulgore",
+      "x": 44.9,
+      "y": 61.7,
+      "map": 1412,
+      "cost": 500
+     },
+     {
+      "npc": 3087,
+      "name": "Crystal Boughman",
+      "side": "A",
+      "zone": "Redridge Mountains",
+      "x": 17.7,
+      "y": 43.5,
+      "map": 1433,
+      "cost": 500
+     },
+     {
+      "npc": 3399,
+      "name": "Zamja",
+      "side": "H",
+      "zone": "Orgrimmar",
+      "x": 57.4,
+      "y": 54.0,
+      "map": 1454,
+      "cost": 500
+     },
+     {
+      "npc": 4210,
+      "name": "Alegorn",
+      "side": "A",
+      "zone": "Darnassus",
+      "x": 49.0,
+      "y": 21.2,
+      "map": 1457,
+      "cost": 500
+     },
+     {
+      "npc": 4552,
+      "name": "Eunice Burch",
+      "side": "H",
+      "zone": "Undercity",
+      "x": 62.1,
+      "y": 44.9,
+      "map": 1458,
+      "cost": 500
+     },
+     {
+      "npc": 5159,
+      "name": "Daryl Riknussun",
+      "side": "A",
+      "zone": "Ironforge",
+      "x": 60.1,
+      "y": 36.4,
+      "map": 1455,
+      "cost": 500
+     },
+     {
+      "npc": 5482,
+      "name": "Stephen Ryback",
+      "side": "A",
+      "zone": "Stormwind City",
+      "x": 78.2,
+      "y": 53.1,
+      "map": 1453,
+      "cost": 500
+     },
+     {
+      "npc": 6286,
+      "name": "Zarrin",
+      "side": "A",
+      "zone": "Teldrassil",
+      "x": 57.1,
+      "y": 61.3,
+      "map": 1438,
+      "cost": 500
+     },
+     {
+      "npc": 8306,
+      "name": "Duhng",
+      "side": "H",
+      "zone": "The Barrens",
+      "x": 55.3,
+      "y": 31.8,
+      "map": 1413,
+      "cost": 500
+     }
+    ]
+   },
+   "150": {
+    "how": "b",
+    "level": 0,
+    "skill": 125,
+    "name": "Expert Cookbook",
+    "places": [
+     {
+      "npc": 3955,
+      "name": "Shandrina",
+      "side": "A",
+      "zone": "Ashenvale",
+      "x": 49.5,
+      "y": 67.1,
+      "map": 1440,
+      "cost": 10000
+     },
+     {
+      "npc": 12033,
+      "name": "Wulan",
+      "side": "H",
+      "zone": "Desolace",
+      "x": 26.2,
+      "y": 69.6,
+      "map": 1443,
+      "cost": 10000
+     }
+    ]
+   },
+   "225": {
+    "how": "q",
+    "level": 35,
+    "skill": 225,
+    "name": "Clamlette Surprise",
+    "places": [
+     {
+      "npc": 8125,
+      "name": "Dirge Quikcleave",
+      "side": "",
+      "zone": "Tanaris",
+      "x": 52.6,
+      "y": 28.1,
+      "map": 1446,
+      "cost": 0
+     }
+    ]
+   }
+  },
+  "Enchanting": {
+   "75": {
+    "how": "t",
+    "level": 10,
+    "skill": 50,
+    "places": [
+     {
+      "npc": 1317,
+      "name": "Lucan Cordell",
+      "side": "A",
+      "zone": "Stormwind City",
+      "x": 52.9,
+      "y": 74.5,
+      "map": 1453,
+      "cost": 500
+     },
+     {
+      "npc": 3011,
+      "name": "Teg Dawnstrider",
+      "side": "H",
+      "zone": "Thunder Bluff",
+      "x": 44.9,
+      "y": 37.5,
+      "map": 1456,
+      "cost": 500
+     },
+     {
+      "npc": 3345,
+      "name": "Godan",
+      "side": "H",
+      "zone": "Orgrimmar",
+      "x": 53.9,
+      "y": 38.7,
+      "map": 1454,
+      "cost": 500
+     },
+     {
+      "npc": 4213,
+      "name": "Taladan",
+      "side": "A",
+      "zone": "Darnassus",
+      "x": 58.4,
+      "y": 13.1,
+      "map": 1457,
+      "cost": 500
+     },
+     {
+      "npc": 4616,
+      "name": "Lavinia Crowe",
+      "side": "H",
+      "zone": "Undercity",
+      "x": 62.5,
+      "y": 61.8,
+      "map": 1458,
+      "cost": 500
+     },
+     {
+      "npc": 5157,
+      "name": "Gimble Thistlefuzz",
+      "side": "A",
+      "zone": "Ironforge",
+      "x": 59.8,
+      "y": 45.4,
+      "map": 1455,
+      "cost": 500
+     },
+     {
+      "npc": 7949,
+      "name": "Xylinnia Starshine",
+      "side": "A",
+      "zone": "Feralas",
+      "x": 31.5,
+      "y": 44.3,
+      "map": 1444,
+      "cost": 500
+     },
+     {
+      "npc": 11072,
+      "name": "Kitta Firewind",
+      "side": "A",
+      "zone": "Elwynn Forest",
+      "x": 64.9,
+      "y": 70.7,
+      "map": 1429,
+      "cost": 500
+     },
+     {
+      "npc": 11073,
+      "name": "Annora",
+      "side": "",
+      "zone": "Uldaman",
+      "x": null,
+      "y": null,
+      "map": 0,
+      "cost": 500
+     },
+     {
+      "npc": 11074,
+      "name": "Hgarth",
+      "side": "H",
+      "zone": "Stonetalon Mountains",
+      "x": 49.2,
+      "y": 57.2,
+      "map": 1442,
+      "cost": 500
+     }
+    ]
+   },
+   "150": {
+    "how": "t",
+    "level": 20,
+    "skill": 125,
+    "places": [
+     {
+      "npc": 11072,
+      "name": "Kitta Firewind",
+      "side": "A",
+      "zone": "Elwynn Forest",
+      "x": 64.9,
+      "y": 70.7,
+      "map": 1429,
+      "cost": 5000
+     },
+     {
+      "npc": 11073,
+      "name": "Annora",
+      "side": "",
+      "zone": "Uldaman",
+      "x": null,
+      "y": null,
+      "map": 0,
+      "cost": 5000
+     },
+     {
+      "npc": 11074,
+      "name": "Hgarth",
+      "side": "H",
+      "zone": "Stonetalon Mountains",
+      "x": 49.2,
+      "y": 57.2,
+      "map": 1442,
+      "cost": 5000
+     }
+    ]
+   },
+   "225": {
+    "how": "t",
+    "level": 35,
+    "skill": 200,
+    "places": [
+     {
+      "npc": 11073,
+      "name": "Annora",
+      "side": "",
+      "zone": "Uldaman",
+      "x": null,
+      "y": null,
+      "map": 0,
+      "cost": 50000
+     }
+    ]
+   }
+  },
+  "Engineering": {
+   "75": {
+    "how": "t",
+    "level": 10,
+    "skill": 50,
+    "places": [
+     {
+      "npc": 3412,
+      "name": "Nogg",
+      "side": "H",
+      "zone": "Orgrimmar",
+      "x": 76.0,
+      "y": 25.4,
+      "map": 1454,
+      "cost": 450
+     },
+     {
+      "npc": 5174,
+      "name": "Springspindle Fizzlegear",
+      "side": "A",
+      "zone": "Ironforge",
+      "x": 68.5,
+      "y": 43.5,
+      "map": 1455,
+      "cost": 450
+     },
+     {
+      "npc": 5518,
+      "name": "Lilliam Sparkspindle",
+      "side": "A",
+      "zone": "Stormwind City",
+      "x": 62.1,
+      "y": 30.3,
+      "map": 1453,
+      "cost": 450
+     },
+     {
+      "npc": 8736,
+      "name": "Buzzek Bracketswing",
+      "side": "",
+      "zone": "Tanaris",
+      "x": 52.3,
+      "y": 27.7,
+      "map": 1446,
+      "cost": 450
+     },
+     {
+      "npc": 11017,
+      "name": "Roxxik",
+      "side": "H",
+      "zone": "Orgrimmar",
+      "x": 76.2,
+      "y": 25.2,
+      "map": 1454,
+      "cost": 450
+     },
+     {
+      "npc": 11029,
+      "name": "Trixie Quikswitch",
+      "side": "A",
+      "zone": "Ironforge",
+      "x": 67.5,
+      "y": 42.9,
+      "map": 1455,
+      "cost": 450
+     },
+     {
+      "npc": 11031,
+      "name": "Franklin Lloyd",
+      "side": "H",
+      "zone": "Undercity",
+      "x": 76.1,
+      "y": 74.0,
+      "map": 1458,
+      "cost": 450
+     }
+    ]
+   },
+   "150": {
+    "how": "t",
+    "level": 20,
+    "skill": 125,
+    "places": [
+     {
+      "npc": 5174,
+      "name": "Springspindle Fizzlegear",
+      "side": "A",
+      "zone": "Ironforge",
+      "x": 68.5,
+      "y": 43.5,
+      "map": 1455,
+      "cost": 4500
+     },
+     {
+      "npc": 8736,
+      "name": "Buzzek Bracketswing",
+      "side": "",
+      "zone": "Tanaris",
+      "x": 52.3,
+      "y": 27.7,
+      "map": 1446,
+      "cost": 4500
+     },
+     {
+      "npc": 11017,
+      "name": "Roxxik",
+      "side": "H",
+      "zone": "Orgrimmar",
+      "x": 76.2,
+      "y": 25.2,
+      "map": 1454,
+      "cost": 4500
+     }
+    ]
+   },
+   "225": {
+    "how": "t",
+    "level": 35,
+    "skill": 200,
+    "places": [
+     {
+      "npc": 8736,
+      "name": "Buzzek Bracketswing",
+      "side": "",
+      "zone": "Tanaris",
+      "x": 52.3,
+      "y": 27.7,
+      "map": 1446,
+      "cost": 45000
+     }
+    ]
+   }
+  },
+  "First Aid": {
+   "75": {
+    "how": "t",
+    "level": 0,
+    "skill": 50,
+    "places": [
+     {
+      "npc": 2326,
+      "name": "Thamner Pol",
+      "side": "A",
+      "zone": "Dun Morogh",
+      "x": 47.2,
+      "y": 52.6,
+      "map": 1426,
+      "cost": 500
+     },
+     {
+      "npc": 2327,
+      "name": "Shaina Fuller",
+      "side": "A",
+      "zone": "Stormwind City",
+      "x": 53.0,
+      "y": 44.7,
+      "map": 1453,
+      "cost": 500
+     },
+     {
+      "npc": 2329,
+      "name": "Michelle Belle",
+      "side": "A",
+      "zone": "Elwynn Forest",
+      "x": 43.4,
+      "y": 65.6,
+      "map": 1429,
+      "cost": 500
+     },
+     {
+      "npc": 2798,
+      "name": "Pand Stonebinder",
+      "side": "H",
+      "zone": "Thunder Bluff",
+      "x": 29.7,
+      "y": 21.2,
+      "map": 1456,
+      "cost": 500
+     },
+     {
+      "npc": 3181,
+      "name": "Fremal Doohickey",
+      "side": "A",
+      "zone": "Wetlands",
+      "x": 10.8,
+      "y": 61.4,
+      "map": 1437,
+      "cost": 500
+     },
+     {
+      "npc": 3373,
+      "name": "Arnok",
+      "side": "H",
+      "zone": "Orgrimmar",
+      "x": 34.2,
+      "y": 84.6,
+      "map": 1454,
+      "cost": 500
+     },
+     {
+      "npc": 4211,
+      "name": "Dannelor",
+      "side": "A",
+      "zone": "Darnassus",
+      "x": 51.7,
+      "y": 12.2,
+      "map": 1457,
+      "cost": 500
+     },
+     {
+      "npc": 4591,
+      "name": "Mary Edras",
+      "side": "H",
+      "zone": "Undercity",
+      "x": 73.2,
+      "y": 55.1,
+      "map": 1458,
+      "cost": 500
+     },
+     {
+      "npc": 5150,
+      "name": "Nissa Firestone",
+      "side": "A",
+      "zone": "Ironforge",
+      "x": 55.1,
+      "y": 58.3,
+      "map": 1455,
+      "cost": 500
+     },
+     {
+      "npc": 5759,
+      "name": "Nurse Neela",
+      "side": "H",
+      "zone": "Tirisfal Glades",
+      "x": 61.8,
+      "y": 52.8,
+      "map": 1420,
+      "cost": 500
+     },
+     {
+      "npc": 5939,
+      "name": "Vira Younghoof",
+      "side": "H",
+      "zone": "Mulgore",
+      "x": 46.1,
+      "y": 64.0,
+      "map": 1412,
+      "cost": 500
+     },
+     {
+      "npc": 5943,
+      "name": "Rawrk",
+      "side": "H",
+      "zone": "Durotar",
+      "x": 54.2,
+      "y": 41.9,
+      "map": 1411,
+      "cost": 500
+     },
+     {
+      "npc": 6094,
+      "name": "Byancie",
+      "side": "A",
+      "zone": "Teldrassil",
+      "x": 55.3,
+      "y": 56.8,
+      "map": 1438,
+      "cost": 500
+     }
+    ]
+   },
+   "150": {
+    "how": "b",
+    "level": 0,
+    "skill": 125,
+    "name": "Expert First Aid - Under Wraps",
+    "places": [
+     {
+      "npc": 2805,
+      "name": "Deneb Walker",
+      "side": "A",
+      "zone": "Arathi Highlands",
+      "x": 27.0,
+      "y": 58.8,
+      "map": 1417,
+      "cost": 10000
+     },
+     {
+      "npc": 13476,
+      "name": "Balai Lok'Wein",
+      "side": "H",
+      "zone": "Dustwallow Marsh",
+      "x": 36.5,
+      "y": 30.4,
+      "map": 1445,
+      "cost": 10000
+     }
+    ]
+   },
+   "225": {
+    "how": "q",
+    "level": 35,
+    "skill": 225,
+    "name": "Triage",
+    "places": [
+     {
+      "npc": 12920,
+      "name": "Doctor Gregory Victor",
+      "side": "H",
+      "zone": "Arathi Highlands",
+      "x": 73.4,
+      "y": 36.9,
+      "map": 1417,
+      "cost": 0
+     },
+     {
+      "npc": 12939,
+      "name": "Doctor Gustaf VanHowzen",
+      "side": "A",
+      "zone": "Dustwallow Marsh",
+      "x": 67.8,
+      "y": 49.0,
+      "map": 1445,
+      "cost": 0
+     }
+    ]
+   }
+  },
+  "Leatherworking": {
+   "75": {
+    "how": "t",
+    "level": 10,
+    "skill": 50,
+    "places": [
+     {
+      "npc": 1385,
+      "name": "Brawn",
+      "side": "H",
+      "zone": "Stranglethorn Vale",
+      "x": 31.7,
+      "y": 28.9,
+      "map": 1434,
+      "cost": 500
+     },
+     {
+      "npc": 3365,
+      "name": "Karolek",
+      "side": "H",
+      "zone": "Orgrimmar",
+      "x": 62.8,
+      "y": 44.1,
+      "map": 1454,
+      "cost": 500
+     },
+     {
+      "npc": 3703,
+      "name": "Krulmoo Fullmoon",
+      "side": "H",
+      "zone": "Dustwallow Marsh",
+      "x": 18.0,
+      "y": 10.6,
+      "map": 1445,
+      "cost": 500
+     },
+     {
+      "npc": 3967,
+      "name": "Aayndia Floralwind",
+      "side": "A",
+      "zone": "Ashenvale",
+      "x": 36.0,
+      "y": 52.1,
+      "map": 1440,
+      "cost": 500
+     },
+     {
+      "npc": 4588,
+      "name": "Arthur Moore",
+      "side": "H",
+      "zone": "Undercity",
+      "x": 70.2,
+      "y": 57.4,
+      "map": 1458,
+      "cost": 500
+     },
+     {
+      "npc": 5127,
+      "name": "Fimble Finespindle",
+      "side": "A",
+      "zone": "Ironforge",
+      "x": 40.2,
+      "y": 33.7,
+      "map": 1455,
+      "cost": 500
+     },
+     {
+      "npc": 5564,
+      "name": "Simon Tanner",
+      "side": "A",
+      "zone": "Stormwind City",
+      "x": 71.7,
+      "y": 63.0,
+      "map": 1453,
+      "cost": 500
+     },
+     {
+      "npc": 7866,
+      "name": "Peter Galen",
+      "side": "A",
+      "zone": "Azshara",
+      "x": 37.6,
+      "y": 65.4,
+      "map": 1447,
+      "cost": 500
+     },
+     {
+      "npc": 7867,
+      "name": "Thorkaf Dragoneye",
+      "side": "H",
+      "zone": "Badlands",
+      "x": 62.7,
+      "y": 57.4,
+      "map": 1418,
+      "cost": 500
+     },
+     {
+      "npc": 7868,
+      "name": "Sarah Tanner",
+      "side": "A",
+      "zone": "Searing Gorge",
+      "x": 63.6,
+      "y": 76.0,
+      "map": 1427,
+      "cost": 500
+     },
+     {
+      "npc": 7869,
+      "name": "Brumn Winterhoof",
+      "side": "H",
+      "zone": "Hillsbrad Foothills",
+      "x": 92.2,
+      "y": 75.7,
+      "map": 1424,
+      "cost": 500
+     },
+     {
+      "npc": 7870,
+      "name": "Caryssia Moonhunter",
+      "side": "A",
+      "zone": "Feralas",
+      "x": 89.4,
+      "y": 46.6,
+      "map": 1444,
+      "cost": 500
+     },
+     {
+      "npc": 8153,
+      "name": "Narv Hidecrafter",
+      "side": "H",
+      "zone": "Desolace",
+      "x": 55.2,
+      "y": 56.3,
+      "map": 1443,
+      "cost": 500
+     },
+     {
+      "npc": 11081,
+      "name": "Faldron",
+      "side": "A",
+      "zone": "Darnassus",
+      "x": 64.8,
+      "y": 21.8,
+      "map": 1457,
+      "cost": 500
+     },
+     {
+      "npc": 11084,
+      "name": "Tarn",
+      "side": "H",
+      "zone": "Thunder Bluff",
+      "x": 42.3,
+      "y": 42.6,
+      "map": 1456,
+      "cost": 500
+     }
+    ]
+   },
+   "150": {
+    "how": "t",
+    "level": 20,
+    "skill": 125,
+    "places": [
+     {
+      "npc": 3007,
+      "name": "Una",
+      "side": "H",
+      "zone": "Thunder Bluff",
+      "x": 41.5,
+      "y": 42.6,
+      "map": 1456,
+      "cost": 5000
+     },
+     {
+      "npc": 4212,
+      "name": "Telonis",
+      "side": "A",
+      "zone": "Darnassus",
+      "x": 64.4,
+      "y": 21.5,
+      "map": 1457,
+      "cost": 5000
+     },
+     {
+      "npc": 7870,
+      "name": "Caryssia Moonhunter",
+      "side": "A",
+      "zone": "Feralas",
+      "x": 89.4,
+      "y": 46.6,
+      "map": 1444,
+      "cost": 5000
+     }
+    ]
+   },
+   "225": {
+    "how": "t",
+    "level": 35,
+    "skill": 200,
+    "places": [
+     {
+      "npc": 7870,
+      "name": "Caryssia Moonhunter",
+      "side": "A",
+      "zone": "Feralas",
+      "x": 89.4,
+      "y": 46.6,
+      "map": 1444,
+      "cost": 50000
+     },
+     {
+      "npc": 11097,
+      "name": "Drakk Stonehand",
+      "side": "A",
+      "zone": "The Hinterlands",
+      "x": 13.4,
+      "y": 43.5,
+      "map": 1425,
+      "cost": 50000
+     },
+     {
+      "npc": 11098,
+      "name": "Hahrana Ironhide",
+      "side": "H",
+      "zone": "Feralas",
+      "x": 74.4,
+      "y": 43.1,
+      "map": 1444,
+      "cost": 50000
+     }
+    ]
+   }
+  },
+  "Tailoring": {
+   "75": {
+    "how": "t",
+    "level": 10,
+    "skill": 50,
+    "places": [
+     {
+      "npc": 1346,
+      "name": "Georgio Bolero",
+      "side": "A",
+      "zone": "Stormwind City",
+      "x": 53.1,
+      "y": 81.3,
+      "map": 1453,
+      "cost": 450
+     },
+     {
+      "npc": 2399,
+      "name": "Daryl Stack",
+      "side": "H",
+      "zone": "Hillsbrad Foothills",
+      "x": 63.7,
+      "y": 20.8,
+      "map": 1424,
+      "cost": 450
+     },
+     {
+      "npc": 2627,
+      "name": "Grarnik Goodstitch",
+      "side": "",
+      "zone": "Stranglethorn Vale",
+      "x": 28.8,
+      "y": 76.8,
+      "map": 1434,
+      "cost": 450
+     },
+     {
+      "npc": 3004,
+      "name": "Tepa",
+      "side": "H",
+      "zone": "Thunder Bluff",
+      "x": 44.5,
+      "y": 45.4,
+      "map": 1456,
+      "cost": 450
+     },
+     {
+      "npc": 3363,
+      "name": "Magar",
+      "side": "H",
+      "zone": "Orgrimmar",
+      "x": 63.6,
+      "y": 49.9,
+      "map": 1454,
+      "cost": 450
+     },
+     {
+      "npc": 3704,
+      "name": "Mahani",
+      "side": "H",
+      "zone": "The Barrens",
+      "x": 44.9,
+      "y": 59.4,
+      "map": 1413,
+      "cost": 450
+     },
+     {
+      "npc": 4159,
+      "name": "Me'lynn",
+      "side": "A",
+      "zone": "Darnassus",
+      "x": 63.4,
+      "y": 22.4,
+      "map": 1457,
+      "cost": 450
+     },
+     {
+      "npc": 4576,
+      "name": "Josef Gregorian",
+      "side": "H",
+      "zone": "Undercity",
+      "x": 70.8,
+      "y": 30.7,
+      "map": 1458,
+      "cost": 450
+     },
+     {
+      "npc": 5153,
+      "name": "Jormund Stonebrow",
+      "side": "A",
+      "zone": "Ironforge",
+      "x": 43.1,
+      "y": 29.4,
+      "map": 1455,
+      "cost": 450
+     },
+     {
+      "npc": 5567,
+      "name": "Sellandus",
+      "side": "A",
+      "zone": "Stormwind City",
+      "x": 52.2,
+      "y": 83.1,
+      "map": 1453,
+      "cost": 450
+     },
+     {
+      "npc": 11049,
+      "name": "Rhiannon Davis",
+      "side": "H",
+      "zone": "Undercity",
+      "x": 70.0,
+      "y": 30.6,
+      "map": 1458,
+      "cost": 450
+     },
+     {
+      "npc": 11052,
+      "name": "Timothy Worthington",
+      "side": "A",
+      "zone": "Dustwallow Marsh",
+      "x": 66.2,
+      "y": 51.8,
+      "map": 1445,
+      "cost": 450
+     },
+     {
+      "npc": 11557,
+      "name": "Meilosh",
+      "side": "",
+      "zone": "Felwood",
+      "x": 65.7,
+      "y": 2.8,
+      "map": 1448,
+      "cost": 450
+     }
+    ]
+   },
+   "150": {
+    "how": "t",
+    "level": 20,
+    "skill": 125,
+    "places": [
+     {
+      "npc": 1346,
+      "name": "Georgio Bolero",
+      "side": "A",
+      "zone": "Stormwind City",
+      "x": 53.1,
+      "y": 81.3,
+      "map": 1453,
+      "cost": 4500
+     },
+     {
+      "npc": 2399,
+      "name": "Daryl Stack",
+      "side": "H",
+      "zone": "Hillsbrad Foothills",
+      "x": 63.7,
+      "y": 20.8,
+      "map": 1424,
+      "cost": 4500
+     },
+     {
+      "npc": 4576,
+      "name": "Josef Gregorian",
+      "side": "H",
+      "zone": "Undercity",
+      "x": 70.8,
+      "y": 30.7,
+      "map": 1458,
+      "cost": 4500
+     },
+     {
+      "npc": 11052,
+      "name": "Timothy Worthington",
+      "side": "A",
+      "zone": "Dustwallow Marsh",
+      "x": 66.2,
+      "y": 51.8,
+      "map": 1445,
+      "cost": 4500
+     },
+     {
+      "npc": 11557,
+      "name": "Meilosh",
+      "side": "",
+      "zone": "Felwood",
+      "x": 65.7,
+      "y": 2.8,
+      "map": 1448,
+      "cost": 4500
+     }
+    ]
+   },
+   "225": {
+    "how": "t",
+    "level": 35,
+    "skill": 200,
+    "places": [
+     {
+      "npc": 2399,
+      "name": "Daryl Stack",
+      "side": "H",
+      "zone": "Hillsbrad Foothills",
+      "x": 63.7,
+      "y": 20.8,
+      "map": 1424,
+      "cost": 50000
+     },
+     {
+      "npc": 11052,
+      "name": "Timothy Worthington",
+      "side": "A",
+      "zone": "Dustwallow Marsh",
+      "x": 66.2,
+      "y": 51.8,
+      "map": 1445,
+      "cost": 50000
+     },
+     {
+      "npc": 11557,
+      "name": "Meilosh",
+      "side": "",
+      "zone": "Felwood",
+      "x": 65.7,
+      "y": 2.8,
+      "map": 1448,
+      "cost": 50000
+     }
+    ]
+   }
+  }
+ },
+ "talkFrom": {
+  "Rogvar": 200,
+  "Daryl Stack": 200,
+  "Brikk Keencraft": 200,
+  "Kylanna Windwhisper": 200,
+  "Buzzek Bracketswing": 200,
+  "Timothy Worthington": 200,
+  "Annora": 200,
+  "Drakk Stonehand": 200,
+  "Hahrana Ironhide": 200,
+  "Doctor Gregory Victor": 200,
+  "Doctor Gustaf VanHowzen": 200
+ }
+}

@@ -73,6 +73,15 @@ function R.Duration(s)
     return string.format("%dm", m)
 end
 
+-- A running countdown: "1d 17:51:09", "1:05:09".
+function R.Clock(s)
+    s = math.max(0, math.floor(s))
+    local d, h, m = math.floor(s / 86400), math.floor(s % 86400 / 3600), math.floor(s % 3600 / 60)
+    local clock = string.format("%d:%02d:%02d", h, m, s % 60)
+    if d > 0 then return string.format("%dd %02d:%02d:%02d", d, h, m, s % 60) end
+    return clock
+end
+
 -- This character now, or nil at level 60 or when the game hides the numbers.
 function R.Current()
     local level = UnitLevel and Plain(UnitLevel("player"))
@@ -132,9 +141,9 @@ function R.Alts(store, me, now)
     for key, snap in pairs(store.chars or {}) do
         if key ~= me and (snap.level or 0) < R.MAX_LEVEL and (snap.max or 0) > 0 then
             local rested = R.Estimate(snap, now)
-            list[#list + 1] = { name = snap.name or key, level = snap.level, pct = rested / snap.max,
+            list[#list + 1] = { key = key, name = snap.name or key, level = snap.level, pct = rested / snap.max,
                 left = R.SecondsToCap(rested, snap.max, snap.resting), rested = rested, max = snap.max,
-                cur = snap.cur, resting = snap.resting and true or false, at = snap.at }
+                cur = snap.cur, resting = snap.resting and true or false, at = snap.at, class = snap["class"] }
         end
     end
     table.sort(list, function(a, b)
@@ -149,8 +158,9 @@ function R.Rows(store, me, now)
     local rows = {}
     local c = R.Current()
     if c then
-        rows[1] = { name = FullName(), level = c.level, pct = c.rested / c.max, rested = c.rested, max = c.max,
-            cur = c.cur, left = R.SecondsToCap(c.rested, c.max, c.resting), me = true, resting = c.resting }
+        rows[1] = { key = me, name = FullName(), level = c.level, pct = c.rested / c.max, rested = c.rested, max = c.max,
+            cur = c.cur, left = R.SecondsToCap(c.rested, c.max, c.resting), me = true, resting = c.resting,
+            class = UnitClass and select(2, UnitClass("player")) or nil }
     end
     for _, a in ipairs(R.Alts(store, me, now)) do rows[#rows + 1] = a end
     return rows
@@ -242,6 +252,10 @@ end
 -- R.Rows plus how far each one's rested reaches (nil when the XP into the level wasn't saved yet).
 function R.TableRows(store, me, now)
     local rows = R.Rows(store, me, now)
+    table.sort(rows, function(a, b) -- what fills first on top
+        if a.left ~= b.left then return a.left < b.left end
+        return a.name < b.name
+    end)
     for _, row in ipairs(rows) do
         if row.cur and row.max and row.max > 0 then
             row.reach = R.Reach(row.level, row.cur, row.max, row.rested or 0)
@@ -259,31 +273,80 @@ end
 local function ReachText(reach)
     if not reach then return "?" end
     if reach.capped then return "60" end
-    return string.format("%d + %d%%", reach.level, math.floor(reach.pct * 100))
+    return string.format("%d (%d%%)", reach.level, math.floor(reach.pct * 100))
+end
+
+-- Class icons (user, 2026-12-02: "on the left side of the name put the class icon to be easy to identify").
+R.CLASS_ICONS = "Interface\\GLUES\\CHARACTERCREATE\\UI-CHARACTERCREATE-CLASSES"
+R.CLASS_COORDS = { WARRIOR = { 0, 0.25, 0, 0.25 }, MAGE = { 0.25, 0.5, 0, 0.25 }, ROGUE = { 0.5, 0.75, 0, 0.25 },
+    DRUID = { 0.75, 1, 0, 0.25 }, HUNTER = { 0, 0.25, 0.25, 0.5 }, SHAMAN = { 0.25, 0.5, 0.25, 0.5 },
+    PRIEST = { 0.5, 0.75, 0.25, 0.5 }, WARLOCK = { 0.75, 1, 0.25, 0.5 }, PALADIN = { 0, 0.25, 0.5, 0.75 },
+    DEATHKNIGHT = { 0.25, 0.5, 0.5, 0.75 } }
+
+-- Puts the class's icon on `tex`; hides it when the class is not known yet (an alt saved by an older version).
+function R.SetClassIcon(tex, class)
+    local c = class and R.CLASS_COORDS[class]
+    if not c then tex:Hide(); return end
+    tex:SetTexture(R.CLASS_ICONS); tex:SetTexCoord(c[1], c[2], c[3], c[4]); tex:Show()
+end
+
+-- How much a row asks for attention: full (wasted), soon (a day), good (a third of the cap or more), low.
+R.GOOD_FILL = 1 / 3
+R.COLORS = { full = { 1, 0.38, 0.38 }, soon = { 1, 0.82, 0 }, good = { 0.25, 0.82, 0.32 }, low = { 0.6, 0.6, 0.6 } }
+
+function R.Fill(row)
+    local cap = R.Cap(row.max or 0)
+    if cap <= 0 then return 0 end
+    return math.max(0, math.min(1, (row.rested or 0) / cap))
+end
+
+function R.State(row)
+    return R.Alert(row.left) or (R.Fill(row) >= R.GOOD_FILL and "good" or "low")
+end
+
+-- "10", "2.2k", "162k": the exact amount is in the row's hover.
+function R.Short(n)
+    n = math.floor((n or 0) + 0.5)
+    if n < 1000 then return tostring(n) end
+    if n < 100000 then return string.format("%.1fk", n / 1000) end
+    return string.format("%dk", math.floor(n / 1000 + 0.5))
+end
+
+function R.Paint(state, text)
+    local c = R.COLORS[state]
+    return string.format("|cff%02x%02x%02x%s|r", math.floor(c[1] * 255), math.floor(c[2] * 255), math.floor(c[3] * 255), text)
+end
+
+-- How much of a level the rested XP is worth: "0.84 lvl" (over 1 it spills into the next level). 1.5 is the most.
+function R.Worth(row)
+    local v = string.format("%.2f", row.pct or 0):gsub("0+$", ""):gsub("%.$", "")
+    return string.format(L["%s lvl"], v)
 end
 
 function R.Cells(row)
-    local share = math.floor((row.pct or 0) * 100 + 0.5)
+    local state = R.State(row)
     return {
-        name = row.name, level = tostring(row.level),
-        rested = string.format("%s (%d%%)", R.Thousands(row.rested or 0), share),
-        reach = ReachText(row.reach),
-        where = row.resting and L["Inn or city"] or L["Outside"],
-        full = row.left <= 0 and L["Full"] or R.Duration(row.left),
-        alert = R.Alert(row.left),
+        class = "", name = row.name, level = tostring(row.level),
+        rested = R.Short(row.rested),
+        worth = R.Worth(row),
+        where = row.resting and R.Paint("good", L["Inn"]) or R.Paint("low", L["Out"]),
+        full = R.Paint(state, row.left <= 0 and L["Full"] or R.Duration(row.left)),
+        fill = R.Fill(row), state = state, alert = R.Alert(row.left),
     }
 end
 
 function R.RowTip(row)
     local lines = { string.format(L["%s, level %d"], row.name, row.level) }
+    if row.me then lines[#lines + 1] = L["The character you are playing."] end
     lines[#lines + 1] = string.format(L["Rested XP: %s (%d%% of a level)"], R.Thousands(row.rested or 0),
         math.floor((row.pct or 0) * 100 + 0.5))
     if not row.reach then
         lines[#lines + 1] = L["Reach unknown: log in once with this version to save where you are in the level."]
     elseif row.reach.capped then
-        lines[#lines + 1] = L["Reaches level 60"]
+        lines[#lines + 1] = L["Rest lasts until level 60"]
     else
-        lines[#lines + 1] = string.format(L["Reaches level %d + %d%%"], row.reach.level, math.floor(row.reach.pct * 100))
+        lines[#lines + 1] = string.format(L["Rest lasts until level %d, %d%% into it"], row.reach.level,
+            math.floor(row.reach.pct * 100))
     end
     lines[#lines + 1] = row.resting and L["Resting in an inn or city."]
         or L["Outside an inn or city: rest fills 4x slower."]
@@ -304,9 +367,57 @@ end
 
 -- Builds the tab on `page`; returns the function that redraws it (the window calls it on every refresh).
 R.MAX_ROWS = 20
-local ROW_H, TOP = 20, -66
-local ALERT_BAND = { full = { 0.55, 0.12, 0.12, 0.45 }, soon = { 0.45, 0.36, 0.05, 0.40 } }
-local ALERT_TEXT = { full = "|cffff6060", soon = "|cffffd100" }
+local ROW_H, TOP = 20, -56
+local ALERT_BAND = { full = { 0.55, 0.12, 0.12, 0.35 }, soon = { 0.45, 0.36, 0.05, 0.30 } }
+local ME_BAND = { 0.30, 0.55, 0.90, 0.14 }
+-- Columns are as wide as their text, measured by the game, so no font or UI scale cuts them (user, 2026-11-29: "i
+-- canot read the content why i cannot rezie columns"). If the window is too narrow only the name is cut (full in the
+-- hover); extra width goes to the rested bar, up to BAR_MAX, so the columns stay together.
+local GAP, PAD, NAME_MIN, BAR_MAX = 5, 3, 80, 220
+
+local function Columns()
+    return { { key = "class", min = 18, j = "LEFT", title = "" },
+        { key = "name", min = NAME_MIN, j = "LEFT", title = L["Character"], tip = L["Character name."] },
+        { key = "level", min = 20, j = "CENTER", title = L["Lvl"], tip = L["Level now."] },
+        { key = "rested", min = 44, j = "CENTER", title = L["Rested"],
+            tip = L["Rested XP saved up. The bar is full when no more fits."] },
+        { key = "worth", min = 50, j = "CENTER", title = L["Worth"],
+            tip = L["Rested XP is worth this much of a level of extra XP: kills give double XP until it is used up. Over 1 it spills into the next level; 1.5 is the most."] },
+        { key = "where", min = 36, j = "CENTER", title = L["Where"],
+            tip = L["Inn: logged out in an inn or city, so rest fills faster. Out: 4x slower."] },
+        { key = "full", min = 46, j = "RIGHT", title = L["Full in"], tip = L["Time until no more rest fits."] } }
+end
+
+local function TextWidth(fs)
+    fs:SetWidth(0)
+    local measure = fs.GetUnboundedStringWidth or fs.GetStringWidth
+    return math.ceil(measure and tonumber((measure(fs))) or 0)
+end
+
+-- `widths`: the widest text of each column. Sets each column's x and w; returns the table's width.
+function R.Fit(cols, widths, inner)
+    local used = GAP * (#cols - 1)
+    local name
+    for _, c in ipairs(cols) do
+        c.w = math.max(c.min, (widths[c.key] or 0) + PAD)
+        used = used + c.w
+        if c.key == "name" or c.key == "char" then name = c end
+    end
+    if used > inner then
+        local cut = math.min(used - inner, name.w - NAME_MIN)
+        name.w, used = name.w - cut, used - cut
+    end
+    local x = 12
+    for _, c in ipairs(cols) do
+        if c.key == "rested" then
+            local grow = math.max(0, math.min(BAR_MAX - c.w, inner - used))
+            c.w, used = c.w + grow, used + grow
+        end
+        c.x = x
+        x = x + c.w + GAP
+    end
+    return x - GAP - 12
+end
 
 local function Line(parent, font, x, y, w, justify)
     local t = parent:CreateFontString(nil, "OVERLAY", font)
@@ -322,35 +433,35 @@ local function Tip(owner, text)
     GameTooltip:Show()
 end
 
+R.Line, R.Tip, R.TextWidth = Line, Tip, TextWidth -- shared with the cooldown section (Cooldowns.lua)
+
 function R.BuildPanel(page, width)
     local inner = width - 24
-    -- Fixed column widths; the name takes what is left and is cut (full name in the hover).
-    local cols = { { key = "level", w = 30, j = "CENTER", title = L["Lvl"] },
-        { key = "rested", w = 90, j = "RIGHT", title = L["Rested XP"] },
-        { key = "reach", w = 60, j = "CENTER", title = L["Reaches"] },
-        { key = "where", w = 66, j = "LEFT", title = L["Resting"] },
-        { key = "full", w = 56, j = "RIGHT", title = L["Full in"] } }
-    local fixed = 0
-    for _, c in ipairs(cols) do fixed = fixed + c.w + 6 end
-    table.insert(cols, 1, { key = "name", w = math.max(48, inner - fixed), j = "LEFT", title = L["Character"] })
-    local x = 12
-    for _, c in ipairs(cols) do c.x = x; x = x + c.w + 6 end
+    local cols = Columns()
 
-    local title = Line(page, "GameFontNormal", 8, -4, inner)
-    title:SetText(L["Rested XP of your characters"])
-    -- One fixed line each: the legend and the summary, cut, with the full text on hover.
-    local legendBox = CreateFrame("Frame", nil, page)
-    legendBox:SetPoint("TOPLEFT", 8, -24); legendBox:SetSize(inner + 4, 16); legendBox:EnableMouse(true)
-    local legend = Line(legendBox, "GameFontHighlightSmall", 4, -1, inner)
-    local LEGEND = L["Red = full, rest is wasted. Gold = full within a day. Log in and use it. Hover a row for details."]
-    legend:SetText(LEGEND)
-    legendBox:SetScript("OnEnter", function(self) Tip(self, LEGEND .. "\n" .. L["An alt shows here after it logs in once with this version. Estimates with Classic rules: 5% of a level per 8 hours rested, 1.5 levels at most."]) end)
-    legendBox:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
-    local summary = Line(page, "GameFontHighlightSmall", 12, -42, inner)
+    -- One line saying what to do and one saying what the colours mean; each cut, with the full text on hover.
+    local function HoverLine(y)
+        local box = CreateFrame("Frame", nil, page)
+        box:SetPoint("TOPLEFT", 8, y); box:SetSize(inner + 4, 14); box:EnableMouse(true)
+        box:SetScript("OnEnter", function(self) Tip(self, rawget(self, "tip")) end)
+        box:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+        return box, Line(box, "GameFontHighlightSmall", 4, -1, inner)
+    end
+    local summaryBox, summary = HoverLine(-4)
+    local legendBox, legend = HoverLine(-20)
+    legend:SetText(table.concat({ R.Paint("full", L["Red: full"]), R.Paint("soon", L["Gold: 1 day"]),
+        R.Paint("good", L["Green: use it"]), R.Paint("low", L["Grey: little"]) }, "   "))
+    legendBox.tip = L["The bar is full when rest is full: rest is then wasted until you log in and use it. Blue row: this character. Hover a row for details."]
+        .. "\n" .. L["An alt shows here after it logs in once with this version. Estimates with Classic rules: 5% of a level per 8 hours rested, 1.5 levels at most."]
 
+    local heads = {}
     for _, c in ipairs(cols) do
-        local h = Line(page, "GameFontDisableSmall", c.x, TOP + 16, c.w, c.j)
-        h:SetText(c.title)
+        local h = { text = Line(page, "GameFontDisableSmall", 12, TOP + 16, c.min, c.j) }
+        h.text:SetText(c.title)
+        h.box = CreateFrame("Frame", nil, page); h.box:SetSize(c.min, 14); h.box:EnableMouse(true)
+        h.box:SetScript("OnEnter", function(self) Tip(self, c.tip) end)
+        h.box:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+        heads[c.key] = h
     end
 
     local rows = {}
@@ -359,45 +470,104 @@ function R.BuildPanel(page, width)
         r:SetPoint("TOPLEFT", 8, TOP - (k - 1) * ROW_H); r:SetSize(inner + 4, ROW_H - 2)
         r.band = r:CreateTexture(nil, "BACKGROUND"); r.band:SetAllPoints()
         r.accent = r:CreateTexture(nil, "BORDER"); r.accent:SetPoint("TOPLEFT"); r.accent:SetPoint("BOTTOMLEFT"); r.accent:SetWidth(3)
+        r.track = r:CreateTexture(nil, "BORDER"); r.track:SetHeight(ROW_H - 6); r.track:SetColorTexture(1, 1, 1, 0.08)
+        r.bar = r:CreateTexture(nil, "ARTWORK"); r.bar:SetHeight(ROW_H - 6)
+        r.classIcon = r:CreateTexture(nil, "OVERLAY"); r.classIcon:SetSize(16, 16)
         r.cells = {}
-        for _, c in ipairs(cols) do r.cells[c.key] = Line(r, "GameFontHighlight", c.x - 8, -3, c.w, c.j) end
+        for _, c in ipairs(cols) do r.cells[c.key] = Line(r, "GameFontHighlight", 4, -3, c.min, c.j) end
         r:SetScript("OnEnter", function(self) Tip(self, rawget(self, "tip")) end)
         r:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
         r:Hide()
         rows[k] = r
     end
+    local cooldowns = DufforthTweaksHelperCooldowns and DufforthTweaksHelperCooldowns.BuildSection(page, inner)
+    local redraw
+    local A = DufforthTweaksHelperAuctions
+    local auctions = A and A.BuildSection(page, inner, function() redraw() end)
     local empty = Line(page, "GameFontHighlight", 12, TOP - 4, inner)
+    if empty.SetWordWrap then empty:SetWordWrap(true) end
 
-    return function()
+    function redraw()
         local key = R.Key()
         local now = time and time() or 0
         local list = R.TableRows(Store(), key, now)
-        local room = math.floor(((page.GetHeight and tonumber((page:GetHeight()))) or 420) + TOP - 4) / ROW_H
+        local repost, repostKeys = {}, {}
+        if A then repost, repostKeys = A.ToRepost(key, now) end
+        if #repost > 0 and A.OnTop() then -- the ones to repost on top, otherwise in the same order
+            local first, rest = {}, {}
+            for _, row in ipairs(list) do
+                local to = repostKeys[row.key] and first or rest
+                to[#to + 1] = row
+            end
+            for _, row in ipairs(rest) do first[#first + 1] = row end
+            list = first
+        end
+        local height = (page.GetHeight and tonumber((page:GetHeight()))) or 420
+        -- the cooldown section keeps room for its title, column titles and at least five rows
+        local reserve = cooldowns and 36 + 18 * math.min(5, #DufforthTweaksHelperCooldowns.Rows(key, now)) or 0
+        local sellers = A and #A.Rows(key, now) or 0
+        if auctions then reserve = reserve + A.Height(math.min(4, sellers)) + 10 end
+        local room = math.floor(height + TOP - 4 - reserve) / ROW_H
         local shown = math.max(1, math.min(R.MAX_ROWS, math.floor(room)))
-        local marked = {}
+        local marked, nextFull = {}, nil
+        local all, widths = {}, {}
+        for _, c in ipairs(cols) do widths[c.key] = TextWidth(heads[c.key].text) end
+        for k = 1, math.min(#list, shown) do
+            all[k] = R.Cells(list[k])
+            for _, c in ipairs(cols) do
+                local fs = rows[k].cells[c.key]
+                fs:SetText(all[k][c.key])
+                widths[c.key] = math.max(widths[c.key], TextWidth(fs))
+            end
+        end
+        local tableW = R.Fit(cols, widths, inner)
+        local barCol
+        for _, c in ipairs(cols) do
+            local h = heads[c.key]
+            h.text:SetPoint("TOPLEFT", c.x, TOP + 16); h.text:SetWidth(c.w)
+            h.box:SetPoint("TOPLEFT", c.x, TOP + 16); h.box:SetSize(c.w, 14)
+            if c.key == "rested" then barCol = c end
+        end
         for k = 1, R.MAX_ROWS do
             local r, row = rows[k], list[k]
+            for _, c in ipairs(cols) do
+                r.cells[c.key]:SetPoint("TOPLEFT", c.x - 8, -3); r.cells[c.key]:SetWidth(c.w)
+            end
+            r:SetSize(tableW + 8, ROW_H - 2)
+            r.classIcon:SetPoint("TOPLEFT", 4, -2)
+            r.track:SetPoint("TOPLEFT", barCol.x - 8, -2); r.track:SetWidth(barCol.w)
+            r.bar:SetPoint("TOPLEFT", barCol.x - 8, -2)
             if row and k <= shown then
-                local cells = R.Cells(row)
-                local color = ALERT_TEXT[cells.alert]
-                for _, c in ipairs(cols) do
-                    local text = cells[c.key]
-                    if c.key == "name" and row.me then text = "|cffffd100" .. text .. "|r " .. L["(you)"] end
-                    if color and (c.key == "full" or c.key == "rested") then text = color .. text .. "|r" end
-                    r.cells[c.key]:SetText(text)
-                end
-                local band = ALERT_BAND[cells.alert]
-                if band then
-                    r.band:SetColorTexture(unpack(band)); r.accent:SetColorTexture(band[1] * 1.8, band[2] * 1.8, band[3] * 1.8, 1)
-                    r.accent:Show()
-                    if not row.me then marked[#marked + 1] = row.name end
+                local cells = all[k]
+                R.SetClassIcon(r.classIcon, row.class)
+                local color = R.COLORS[cells.state]
+                if cells.fill > 0 then
+                    r.bar:SetWidth(math.max(2, cells.fill * barCol.w))
+                    r.bar:SetColorTexture(color[1], color[2], color[3], 0.45)
+                    r.bar:Show()
                 else
-                    r.band:SetColorTexture(1, 1, 1, k % 2 == 0 and 0.03 or 0); r.accent:Hide()
+                    r.bar:Hide()
+                end
+                local band = row.me and ME_BAND or ALERT_BAND[cells.alert]
+                if band then
+                    r.band:SetColorTexture(unpack(band))
+                else
+                    r.band:SetColorTexture(1, 1, 1, k % 2 == 0 and 0.03 or 0)
+                end
+                if cells.alert then
+                    r.accent:SetColorTexture(color[1], color[2], color[3], 1); r.accent:Show()
+                else
+                    r.accent:Hide()
                 end
                 r.tip = R.RowTip(row)
                 r:Show()
             else
                 r:Hide()
+            end
+        end
+        for _, row in ipairs(list) do
+            if not row.me then
+                if R.Alert(row.left) then marked[#marked + 1] = row.name else nextFull = nextFull or row end
             end
         end
         if #list == 0 then
@@ -408,14 +578,59 @@ function R.BuildPanel(page, width)
         else
             empty:SetText("")
         end
-        if #marked > 0 then
-            summary:SetText(string.format(L["|cffffd100Log in to use their rest: %s|r"], table.concat(marked, ", ")))
-        elseif #list > shown then
-            summary:SetText(string.format(L["%d characters; make the window taller to see all."], #list))
-        else
-            summary:SetText(L["No alt is near full rested XP."])
+        -- One short line of counts (the sections below list who); names in the hover.
+        local ready, readyNames = 0, {}
+        local C = DufforthTweaksHelperCooldowns
+        if C then
+            for _, cd in ipairs(C.Rows(key, now)) do
+                if cd.left <= 0 then ready = ready + 1; readyNames[cd.char] = true end
+            end
         end
+        local parts, tips = {}, {}
+        if #marked > 0 then
+            parts[#parts + 1] = R.Paint("full", string.format(L["Rest full: %d"], #marked))
+            tips[#tips + 1] = string.format(L["Rest full: %s"], table.concat(marked, ", "))
+        end
+        if #repost > 0 then
+            parts[#parts + 1] = R.Paint("full", string.format(L["Repost auctions: %d"], #repost))
+            tips[#tips + 1] = string.format(L["Repost auctions: %s"], table.concat(repost, ", "))
+        end
+        if ready > 0 then
+            local names = {}
+            for name in pairs(readyNames) do names[#names + 1] = name end
+            table.sort(names)
+            parts[#parts + 1] = R.Paint("good", string.format(L["Cooldowns ready: %d"], ready))
+            tips[#tips + 1] = string.format(L["Cooldowns ready: %s"], table.concat(names, ", "))
+        end
+        local text
+        if #parts > 0 then
+            text = table.concat(parts, "   ")
+        elseif #list > shown then
+            text = string.format(L["%d characters; make the window taller to see all."], #list)
+        elseif nextFull then
+            text = string.format(L["No login needed. Next full: %s, %s"], nextFull.name, R.Duration(nextFull.left))
+        else
+            text = ""
+        end
+        summary:SetText(text)
+        summaryBox.tip = #tips > 0 and table.concat(tips, "\n") or (text ~= "" and text or nil)
+        local used = math.max(math.min(#list, shown), 1)
+        if #list == 1 and list[1].me then used = 3 end -- the "your alts show here" note
+        local y = TOP - used * ROW_H - 10
+        -- cooldowns first (user, 2026-12-02), then auctions; each keeps room for the other's title and a few rows
+        if cooldowns then
+            local keep = auctions and A.Height(math.min(3, sellers)) + 10 or 0
+            y = y - cooldowns(y, -height + keep) - 10
+        end
+        if auctions then auctions(y, math.floor((height + y - 34) / 18)) end
     end
+    -- The open tab counts down by itself (the game only runs OnUpdate while the page is visible).
+    local since = 0
+    page:SetScript("OnUpdate", function(_, elapsed)
+        since = since + (elapsed or 0)
+        if since >= 1 then since = 0; redraw() end
+    end)
+    return redraw
 end
 
 function R.OnEvent(_, event)

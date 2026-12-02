@@ -5,6 +5,7 @@ import sys
 from pathlib import Path
 
 import lupa.lua51 as L
+from parts import expand
 
 ADDON = Path(__file__).resolve().parents[2] / "addon" / "DufforthTweaksHelper"
 lua = L.LuaRuntime(unpack_returned_tuples=True)
@@ -28,7 +29,7 @@ string.format = function(fmt, ...)
   return real(fmt, ...)
 end
 """)
-for name in ("GrindData.lua", "Grind.lua"):
+for name in expand(("GrindData.lua", "Grind.lua")):
     lua.execute((ADDON / name).read_text(encoding="utf-8"))
 failed = False
 

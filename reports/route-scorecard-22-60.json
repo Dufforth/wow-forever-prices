@@ -4,16 +4,16 @@
    "band": "22-30",
    "need_xp": 283400,
    "ours": {
-    "hours": 11.11,
+    "hours": 11.15,
     "grind_hours": 0.0,
-    "run_km": 98.3,
+    "run_km": 98.8,
     "flights": 17,
     "hearths": 4,
-    "quests": 136,
-    "xp": 384135,
+    "quests": 139,
+    "xp": 389235,
     "dungeons": 0,
-    "xp_per_hour": 34575,
-    "paced_hours": 8.2
+    "xp_per_hour": 34908,
+    "paced_hours": 8.12
    },
    "rxp": {
     "hours": 10.24,
@@ -28,22 +28,22 @@
     "paced_hours": 10.28
    },
    "faster": "ours",
-   "diff": -2.08
+   "diff": -2.16
   },
   {
    "band": "30-40",
    "need_xp": 630400,
    "ours": {
-    "hours": 15.67,
+    "hours": 16.55,
     "grind_hours": 0.0,
-    "run_km": 117.9,
+    "run_km": 122.9,
     "flights": 24,
     "hearths": 5,
-    "quests": 188,
-    "xp": 649860,
+    "quests": 197,
+    "xp": 700260,
     "dungeons": 0,
-    "xp_per_hour": 41471,
-    "paced_hours": 15.2
+    "xp_per_hour": 42311,
+    "paced_hours": 14.9
    },
    "rxp": {
     "hours": 15.84,
@@ -58,22 +58,22 @@
     "paced_hours": 14.72
    },
    "faster": "rxp",
-   "diff": 0.48
+   "diff": 0.18
   },
   {
    "band": "40-50",
    "need_xp": 1008500,
    "ours": {
-    "hours": 23.26,
+    "hours": 24.89,
     "grind_hours": 0.0,
-    "run_km": 133.0,
+    "run_km": 138.4,
     "flights": 33,
     "hearths": 12,
-    "quests": 221,
-    "xp": 1310275,
+    "quests": 239,
+    "xp": 1463825,
     "dungeons": 0,
-    "xp_per_hour": 56331,
-    "paced_hours": 17.9
+    "xp_per_hour": 58811,
+    "paced_hours": 17.15
    },
    "rxp": {
     "hours": 21.08,
@@ -88,67 +88,67 @@
     "paced_hours": 18.37
    },
    "faster": "ours",
-   "diff": -0.47
+   "diff": -1.22
   },
   {
    "band": "50-60",
    "need_xp": 1441200,
    "ours": {
-    "hours": 30.66,
+    "hours": 30.96,
     "grind_hours": 0.0,
-    "run_km": 187.5,
+    "run_km": 192.0,
     "flights": 39,
     "hearths": 8,
-    "quests": 266,
-    "xp": 2008273,
+    "quests": 277,
+    "xp": 2058113,
     "dungeons": 1,
-    "xp_per_hour": 65501,
-    "paced_hours": 22.0
+    "xp_per_hour": 66476,
+    "paced_hours": 21.68
    },
    "rxp": {
-    "hours": 29.53,
+    "hours": 29.54,
     "grind_hours": 0.0,
     "run_km": 227.9,
     "flights": 38,
     "hearths": 9,
-    "quests": 255,
+    "quests": 256,
     "xp": 1851468,
     "dungeons": 0,
-    "xp_per_hour": 62697,
+    "xp_per_hour": 62676,
     "paced_hours": 22.99
    },
    "faster": "ours",
-   "diff": -0.99
+   "diff": -1.31
   },
   {
    "band": "22-60",
    "need_xp": 3363500,
    "ours": {
-    "hours": 80.88,
+    "hours": 83.72,
     "grind_hours": 0.0,
-    "run_km": 539.0,
+    "run_km": 554.4,
     "flights": 113,
     "hearths": 29,
-    "quests": 811,
-    "xp": 4352543,
+    "quests": 852,
+    "xp": 4611433,
     "dungeons": 1,
-    "xp_per_hour": 53814,
-    "paced_hours": 62.5
+    "xp_per_hour": 55081,
+    "paced_hours": 61.06
    },
    "rxp": {
-    "hours": 76.58,
+    "hours": 76.59,
     "grind_hours": 0.0,
     "run_km": 608.5,
     "flights": 101,
     "hearths": 29,
-    "quests": 730,
+    "quests": 731,
     "xp": 3962833,
     "dungeons": 0,
-    "xp_per_hour": 51747,
-    "paced_hours": 65.0
+    "xp_per_hour": 51740,
+    "paced_hours": 65.01
    },
    "faster": "ours",
-   "diff": -2.5
+   "diff": -3.95
   }
  ],
  "Durotar (dungeons)": [
@@ -156,16 +156,16 @@
    "band": "22-30",
    "need_xp": 283400,
    "ours": {
-    "hours": 10.95,
+    "hours": 10.99,
     "grind_hours": 0.0,
-    "run_km": 81.8,
+    "run_km": 82.3,
     "flights": 15,
     "hearths": 4,
-    "quests": 128,
-    "xp": 350330,
+    "quests": 129,
+    "xp": 352830,
     "dungeons": 2,
-    "xp_per_hour": 31993,
-    "paced_hours": 8.86
+    "xp_per_hour": 32104,
+    "paced_hours": 8.83
    },
    "rxp": {
     "hours": 10.24,
@@ -180,22 +180,22 @@
     "paced_hours": 10.28
    },
    "faster": "ours",
-   "diff": -1.42
+   "diff": -1.45
   },
   {
    "band": "30-40",
    "need_xp": 630400,
    "ours": {
-    "hours": 17.44,
-    "grind_hours": 0.05,
-    "run_km": 115.2,
+    "hours": 18.26,
+    "grind_hours": 0.0,
+    "run_km": 120.1,
     "flights": 23,
     "hearths": 4,
-    "quests": 185,
-    "xp": 628480,
+    "quests": 194,
+    "xp": 678880,
     "dungeons": 4,
-    "xp_per_hour": 36140,
-    "paced_hours": 17.44
+    "xp_per_hour": 37178,
+    "paced_hours": 16.96
    },
    "rxp": {
     "hours": 15.84,
@@ -210,22 +210,22 @@
     "paced_hours": 14.72
    },
    "faster": "rxp",
-   "diff": 2.72
+   "diff": 2.24
   },
   {
    "band": "40-50",
    "need_xp": 1008500,
    "ours": {
-    "hours": 24.24,
+    "hours": 25.8,
     "grind_hours": 0.0,
-    "run_km": 125.7,
+    "run_km": 129.9,
     "flights": 33,
     "hearths": 13,
-    "quests": 220,
-    "xp": 1268080,
+    "quests": 236,
+    "xp": 1414200,
     "dungeons": 3,
-    "xp_per_hour": 52313,
-    "paced_hours": 19.28
+    "xp_per_hour": 54813,
+    "paced_hours": 18.4
    },
    "rxp": {
     "hours": 21.08,
@@ -240,67 +240,67 @@
     "paced_hours": 18.37
    },
    "faster": "rxp",
-   "diff": 0.91
+   "diff": 0.03
   },
   {
    "band": "50-60",
    "need_xp": 1441200,
    "ours": {
-    "hours": 37.76,
+    "hours": 38.05,
     "grind_hours": 0.0,
-    "run_km": 229.9,
+    "run_km": 234.4,
     "flights": 51,
     "hearths": 9,
-    "quests": 320,
-    "xp": 2368133,
+    "quests": 331,
+    "xp": 2417973,
     "dungeons": 3,
-    "xp_per_hour": 62715,
-    "paced_hours": 22.98
+    "xp_per_hour": 63547,
+    "paced_hours": 22.68
    },
    "rxp": {
-    "hours": 29.53,
+    "hours": 29.54,
     "grind_hours": 0.0,
     "run_km": 227.9,
     "flights": 38,
     "hearths": 9,
-    "quests": 255,
+    "quests": 256,
     "xp": 1851468,
     "dungeons": 0,
-    "xp_per_hour": 62697,
+    "xp_per_hour": 62676,
     "paced_hours": 22.99
    },
    "faster": "ours",
-   "diff": -0.01
+   "diff": -0.31
   },
   {
    "band": "22-60",
    "need_xp": 3363500,
    "ours": {
-    "hours": 89.11,
+    "hours": 91.86,
     "grind_hours": 0.0,
-    "run_km": 554.9,
+    "run_km": 569.0,
     "flights": 122,
     "hearths": 30,
-    "quests": 853,
-    "xp": 4615023,
+    "quests": 890,
+    "xp": 4863883,
     "dungeons": 10,
-    "xp_per_hour": 51790,
-    "paced_hours": 64.94
+    "xp_per_hour": 52948,
+    "paced_hours": 63.52
    },
    "rxp": {
-    "hours": 76.58,
+    "hours": 76.59,
     "grind_hours": 0.0,
     "run_km": 608.5,
     "flights": 101,
     "hearths": 29,
-    "quests": 730,
+    "quests": 731,
     "xp": 3962833,
     "dungeons": 0,
-    "xp_per_hour": 51747,
-    "paced_hours": 65.0
+    "xp_per_hour": 51740,
+    "paced_hours": 65.01
    },
    "faster": "ours",
-   "diff": -0.06
+   "diff": -1.49
   }
  ],
  "Mulgore": [
@@ -308,16 +308,16 @@
    "band": "22-30",
    "need_xp": 283400,
    "ours": {
-    "hours": 11.11,
+    "hours": 11.15,
     "grind_hours": 0.0,
-    "run_km": 98.3,
+    "run_km": 98.8,
     "flights": 17,
     "hearths": 4,
-    "quests": 136,
-    "xp": 384135,
+    "quests": 139,
+    "xp": 389235,
     "dungeons": 0,
-    "xp_per_hour": 34575,
-    "paced_hours": 8.2
+    "xp_per_hour": 34908,
+    "paced_hours": 8.12
    },
    "rxp": {
     "hours": 10.24,
@@ -332,22 +332,22 @@
     "paced_hours": 10.28
    },
    "faster": "ours",
-   "diff": -2.08
+   "diff": -2.16
   },
   {
    "band": "30-40",
    "need_xp": 630400,
    "ours": {
-    "hours": 15.67,
+    "hours": 16.55,
     "grind_hours": 0.0,
-    "run_km": 117.9,
+    "run_km": 122.9,
     "flights": 24,
     "hearths": 5,
-    "quests": 188,
-    "xp": 649860,
+    "quests": 197,
+    "xp": 700260,
     "dungeons": 0,
-    "xp_per_hour": 41471,
-    "paced_hours": 15.2
+    "xp_per_hour": 42311,
+    "paced_hours": 14.9
    },
    "rxp": {
     "hours": 15.84,
@@ -362,22 +362,22 @@
     "paced_hours": 14.72
    },
    "faster": "rxp",
-   "diff": 0.48
+   "diff": 0.18
   },
   {
    "band": "40-50",
    "need_xp": 1008500,
    "ours": {
-    "hours": 23.26,
+    "hours": 24.89,
     "grind_hours": 0.0,
-    "run_km": 133.0,
+    "run_km": 138.4,
     "flights": 33,
     "hearths": 12,
-    "quests": 221,
-    "xp": 1310275,
+    "quests": 239,
+    "xp": 1463825,
     "dungeons": 0,
-    "xp_per_hour": 56331,
-    "paced_hours": 17.9
+    "xp_per_hour": 58811,
+    "paced_hours": 17.15
    },
    "rxp": {
     "hours": 21.08,
@@ -392,67 +392,67 @@
     "paced_hours": 18.37
    },
    "faster": "ours",
-   "diff": -0.47
+   "diff": -1.22
   },
   {
    "band": "50-60",
    "need_xp": 1441200,
    "ours": {
-    "hours": 30.66,
+    "hours": 30.96,
     "grind_hours": 0.0,
-    "run_km": 187.5,
+    "run_km": 192.0,
     "flights": 39,
     "hearths": 8,
-    "quests": 266,
-    "xp": 2008273,
+    "quests": 277,
+    "xp": 2058113,
     "dungeons": 1,
-    "xp_per_hour": 65501,
-    "paced_hours": 22.0
+    "xp_per_hour": 66476,
+    "paced_hours": 21.68
    },
    "rxp": {
-    "hours": 29.53,
+    "hours": 29.54,
     "grind_hours": 0.0,
     "run_km": 227.9,
     "flights": 38,
     "hearths": 9,
-    "quests": 255,
+    "quests": 256,
     "xp": 1851468,
     "dungeons": 0,
-    "xp_per_hour": 62697,
+    "xp_per_hour": 62676,
     "paced_hours": 22.99
    },
    "faster": "ours",
-   "diff": -0.99
+   "diff": -1.31
   },
   {
    "band": "22-60",
    "need_xp": 3363500,
    "ours": {
-    "hours": 80.88,
+    "hours": 83.72,
     "grind_hours": 0.0,
-    "run_km": 539.0,
+    "run_km": 554.4,
     "flights": 113,
     "hearths": 29,
-    "quests": 811,
-    "xp": 4352543,
+    "quests": 852,
+    "xp": 4611433,
     "dungeons": 1,
-    "xp_per_hour": 53814,
-    "paced_hours": 62.5
+    "xp_per_hour": 55081,
+    "paced_hours": 61.06
    },
    "rxp": {
-    "hours": 76.58,
+    "hours": 76.59,
     "grind_hours": 0.0,
     "run_km": 608.5,
     "flights": 101,
     "hearths": 29,
-    "quests": 730,
+    "quests": 731,
     "xp": 3962833,
     "dungeons": 0,
-    "xp_per_hour": 51747,
-    "paced_hours": 65.0
+    "xp_per_hour": 51740,
+    "paced_hours": 65.01
    },
    "faster": "ours",
-   "diff": -2.5
+   "diff": -3.95
   }
  ],
  "Mulgore (dungeons)": [
@@ -460,16 +460,16 @@
    "band": "22-30",
    "need_xp": 283400,
    "ours": {
-    "hours": 10.95,
+    "hours": 10.99,
     "grind_hours": 0.0,
-    "run_km": 81.8,
+    "run_km": 82.3,
     "flights": 15,
     "hearths": 4,
-    "quests": 128,
-    "xp": 350330,
+    "quests": 129,
+    "xp": 352830,
     "dungeons": 2,
-    "xp_per_hour": 31993,
-    "paced_hours": 8.86
+    "xp_per_hour": 32104,
+    "paced_hours": 8.83
    },
    "rxp": {
     "hours": 10.24,
@@ -484,22 +484,22 @@
     "paced_hours": 10.28
    },
    "faster": "ours",
-   "diff": -1.42
+   "diff": -1.45
   },
   {
    "band": "30-40",
    "need_xp": 630400,
    "ours": {
-    "hours": 17.44,
-    "grind_hours": 0.05,
-    "run_km": 115.2,
+    "hours": 18.26,
+    "grind_hours": 0.0,
+    "run_km": 120.1,
     "flights": 23,
     "hearths": 4,
-    "quests": 185,
-    "xp": 628480,
+    "quests": 194,
+    "xp": 678880,
     "dungeons": 4,
-    "xp_per_hour": 36140,
-    "paced_hours": 17.44
+    "xp_per_hour": 37178,
+    "paced_hours": 16.96
    },
    "rxp": {
     "hours": 15.84,
@@ -514,22 +514,22 @@
     "paced_hours": 14.72
    },
    "faster": "rxp",
-   "diff": 2.72
+   "diff": 2.24
   },
   {
    "band": "40-50",
    "need_xp": 1008500,
    "ours": {
-    "hours": 24.24,
+    "hours": 25.8,
     "grind_hours": 0.0,
-    "run_km": 125.7,
+    "run_km": 129.9,
     "flights": 33,
     "hearths": 13,
-    "quests": 220,
-    "xp": 1268080,
+    "quests": 236,
+    "xp": 1414200,
     "dungeons": 3,
-    "xp_per_hour": 52313,
-    "paced_hours": 19.28
+    "xp_per_hour": 54813,
+    "paced_hours": 18.4
    },
    "rxp": {
     "hours": 21.08,
@@ -544,67 +544,67 @@
     "paced_hours": 18.37
    },
    "faster": "rxp",
-   "diff": 0.91
+   "diff": 0.03
   },
   {
    "band": "50-60",
    "need_xp": 1441200,
    "ours": {
-    "hours": 37.76,
+    "hours": 38.05,
     "grind_hours": 0.0,
-    "run_km": 229.9,
+    "run_km": 234.4,
     "flights": 51,
     "hearths": 9,
-    "quests": 320,
-    "xp": 2368133,
+    "quests": 331,
+    "xp": 2417973,
     "dungeons": 3,
-    "xp_per_hour": 62715,
-    "paced_hours": 22.98
+    "xp_per_hour": 63547,
+    "paced_hours": 22.68
    },
    "rxp": {
-    "hours": 29.53,
+    "hours": 29.54,
     "grind_hours": 0.0,
     "run_km": 227.9,
     "flights": 38,
     "hearths": 9,
-    "quests": 255,
+    "quests": 256,
     "xp": 1851468,
     "dungeons": 0,
-    "xp_per_hour": 62697,
+    "xp_per_hour": 62676,
     "paced_hours": 22.99
    },
    "faster": "ours",
-   "diff": -0.01
+   "diff": -0.31
   },
   {
    "band": "22-60",
    "need_xp": 3363500,
    "ours": {
-    "hours": 89.11,
+    "hours": 91.86,
     "grind_hours": 0.0,
-    "run_km": 554.9,
+    "run_km": 569.0,
     "flights": 122,
     "hearths": 30,
-    "quests": 853,
-    "xp": 4615023,
+    "quests": 890,
+    "xp": 4863883,
     "dungeons": 10,
-    "xp_per_hour": 51790,
-    "paced_hours": 64.94
+    "xp_per_hour": 52948,
+    "paced_hours": 63.52
    },
    "rxp": {
-    "hours": 76.58,
+    "hours": 76.59,
     "grind_hours": 0.0,
     "run_km": 608.5,
     "flights": 101,
     "hearths": 29,
-    "quests": 730,
+    "quests": 731,
     "xp": 3962833,
     "dungeons": 0,
-    "xp_per_hour": 51747,
-    "paced_hours": 65.0
+    "xp_per_hour": 51740,
+    "paced_hours": 65.01
    },
    "faster": "ours",
-   "diff": -0.06
+   "diff": -1.49
   }
  ],
  "Tirisfal Glades": [
@@ -612,16 +612,16 @@
    "band": "22-30",
    "need_xp": 283400,
    "ours": {
-    "hours": 11.11,
+    "hours": 11.15,
     "grind_hours": 0.0,
-    "run_km": 98.3,
+    "run_km": 98.8,
     "flights": 17,
     "hearths": 4,
-    "quests": 136,
-    "xp": 384135,
+    "quests": 139,
+    "xp": 389235,
     "dungeons": 0,
-    "xp_per_hour": 34575,
-    "paced_hours": 8.2
+    "xp_per_hour": 34908,
+    "paced_hours": 8.12
    },
    "rxp": {
     "hours": 10.24,
@@ -636,22 +636,22 @@
     "paced_hours": 10.28
    },
    "faster": "ours",
-   "diff": -2.08
+   "diff": -2.16
   },
   {
    "band": "30-40",
    "need_xp": 630400,
    "ours": {
-    "hours": 15.67,
+    "hours": 16.55,
     "grind_hours": 0.0,
-    "run_km": 117.9,
+    "run_km": 122.9,
     "flights": 24,
     "hearths": 5,
-    "quests": 188,
-    "xp": 649860,
+    "quests": 197,
+    "xp": 700260,
     "dungeons": 0,
-    "xp_per_hour": 41471,
-    "paced_hours": 15.2
+    "xp_per_hour": 42311,
+    "paced_hours": 14.9
    },
    "rxp": {
     "hours": 15.84,
@@ -666,22 +666,22 @@
     "paced_hours": 14.72
    },
    "faster": "rxp",
-   "diff": 0.48
+   "diff": 0.18
   },
   {
    "band": "40-50",
    "need_xp": 1008500,
    "ours": {
-    "hours": 23.26,
+    "hours": 24.89,
     "grind_hours": 0.0,
-    "run_km": 133.0,
+    "run_km": 138.4,
     "flights": 33,
     "hearths": 12,
-    "quests": 221,
-    "xp": 1310275,
+    "quests": 239,
+    "xp": 1463825,
     "dungeons": 0,
-    "xp_per_hour": 56331,
-    "paced_hours": 17.9
+    "xp_per_hour": 58811,
+    "paced_hours": 17.15
    },
    "rxp": {
     "hours": 21.08,
@@ -696,67 +696,67 @@
     "paced_hours": 18.37
    },
    "faster": "ours",
-   "diff": -0.47
+   "diff": -1.22
   },
   {
    "band": "50-60",
    "need_xp": 1441200,
    "ours": {
-    "hours": 30.66,
+    "hours": 30.96,
     "grind_hours": 0.0,
-    "run_km": 187.5,
+    "run_km": 192.0,
     "flights": 39,
     "hearths": 8,
-    "quests": 266,
-    "xp": 2008273,
+    "quests": 277,
+    "xp": 2058113,
     "dungeons": 1,
-    "xp_per_hour": 65501,
-    "paced_hours": 22.0
+    "xp_per_hour": 66476,
+    "paced_hours": 21.68
    },
    "rxp": {
-    "hours": 29.53,
+    "hours": 29.54,
     "grind_hours": 0.0,
     "run_km": 227.9,
     "flights": 38,
     "hearths": 9,
-    "quests": 255,
+    "quests": 256,
     "xp": 1851468,
     "dungeons": 0,
-    "xp_per_hour": 62697,
+    "xp_per_hour": 62676,
     "paced_hours": 22.99
    },
    "faster": "ours",
-   "diff": -0.99
+   "diff": -1.31
   },
   {
    "band": "22-60",
    "need_xp": 3363500,
    "ours": {
-    "hours": 80.88,
+    "hours": 83.72,
     "grind_hours": 0.0,
-    "run_km": 539.0,
+    "run_km": 554.4,
     "flights": 113,
     "hearths": 29,
-    "quests": 811,
-    "xp": 4352543,
+    "quests": 852,
+    "xp": 4611433,
     "dungeons": 1,
-    "xp_per_hour": 53814,
-    "paced_hours": 62.5
+    "xp_per_hour": 55081,
+    "paced_hours": 61.06
    },
    "rxp": {
-    "hours": 76.58,
+    "hours": 76.59,
     "grind_hours": 0.0,
     "run_km": 608.5,
     "flights": 101,
     "hearths": 29,
-    "quests": 730,
+    "quests": 731,
     "xp": 3962833,
     "dungeons": 0,
-    "xp_per_hour": 51747,
-    "paced_hours": 65.0
+    "xp_per_hour": 51740,
+    "paced_hours": 65.01
    },
    "faster": "ours",
-   "diff": -2.5
+   "diff": -3.95
   }
  ],
  "Tirisfal Glades (dungeons)": [
@@ -764,16 +764,16 @@
    "band": "22-30",
    "need_xp": 283400,
    "ours": {
-    "hours": 10.95,
+    "hours": 10.99,
     "grind_hours": 0.0,
-    "run_km": 81.8,
+    "run_km": 82.3,
     "flights": 15,
     "hearths": 4,
-    "quests": 128,
-    "xp": 350330,
+    "quests": 129,
+    "xp": 352830,
     "dungeons": 2,
-    "xp_per_hour": 31993,
-    "paced_hours": 8.86
+    "xp_per_hour": 32104,
+    "paced_hours": 8.83
    },
    "rxp": {
     "hours": 10.24,
@@ -788,22 +788,22 @@
     "paced_hours": 10.28
    },
    "faster": "ours",
-   "diff": -1.42
+   "diff": -1.45
   },
   {
    "band": "30-40",
    "need_xp": 630400,
    "ours": {
-    "hours": 17.44,
-    "grind_hours": 0.05,
-    "run_km": 115.2,
+    "hours": 18.26,
+    "grind_hours": 0.0,
+    "run_km": 120.1,
     "flights": 23,
     "hearths": 4,
-    "quests": 185,
-    "xp": 628480,
+    "quests": 194,
+    "xp": 678880,
     "dungeons": 4,
-    "xp_per_hour": 36140,
-    "paced_hours": 17.44
+    "xp_per_hour": 37178,
+    "paced_hours": 16.96
    },
    "rxp": {
     "hours": 15.84,
@@ -818,22 +818,22 @@
     "paced_hours": 14.72
    },
    "faster": "rxp",
-   "diff": 2.72
+   "diff": 2.24
   },
   {
    "band": "40-50",
    "need_xp": 1008500,
    "ours": {
-    "hours": 24.24,
+    "hours": 25.8,
     "grind_hours": 0.0,
-    "run_km": 125.7,
+    "run_km": 129.9,
     "flights": 33,
     "hearths": 13,
-    "quests": 220,
-    "xp": 1268080,
+    "quests": 236,
+    "xp": 1414200,
     "dungeons": 3,
-    "xp_per_hour": 52313,
-    "paced_hours": 19.28
+    "xp_per_hour": 54813,
+    "paced_hours": 18.4
    },
    "rxp": {
     "hours": 21.08,
@@ -848,67 +848,67 @@
     "paced_hours": 18.37
    },
    "faster": "rxp",
-   "diff": 0.91
+   "diff": 0.03
   },
   {
    "band": "50-60",
    "need_xp": 1441200,
    "ours": {
-    "hours": 37.76,
+    "hours": 38.05,
     "grind_hours": 0.0,
-    "run_km": 229.9,
+    "run_km": 234.4,
     "flights": 51,
     "hearths": 9,
-    "quests": 320,
-    "xp": 2368133,
+    "quests": 331,
+    "xp": 2417973,
     "dungeons": 3,
-    "xp_per_hour": 62715,
-    "paced_hours": 22.98
+    "xp_per_hour": 63547,
+    "paced_hours": 22.68
    },
    "rxp": {
-    "hours": 29.53,
+    "hours": 29.54,
     "grind_hours": 0.0,
     "run_km": 227.9,
     "flights": 38,
     "hearths": 9,
-    "quests": 255,
+    "quests": 256,
     "xp": 1851468,
     "dungeons": 0,
-    "xp_per_hour": 62697,
+    "xp_per_hour": 62676,
     "paced_hours": 22.99
    },
    "faster": "ours",
-   "diff": -0.01
+   "diff": -0.31
   },
   {
    "band": "22-60",
    "need_xp": 3363500,
    "ours": {
-    "hours": 89.11,
+    "hours": 91.86,
     "grind_hours": 0.0,
-    "run_km": 554.9,
+    "run_km": 569.0,
     "flights": 122,
     "hearths": 30,
-    "quests": 853,
-    "xp": 4615023,
+    "quests": 890,
+    "xp": 4863883,
     "dungeons": 10,
-    "xp_per_hour": 51790,
-    "paced_hours": 64.94
+    "xp_per_hour": 52948,
+    "paced_hours": 63.52
    },
    "rxp": {
-    "hours": 76.58,
+    "hours": 76.59,
     "grind_hours": 0.0,
     "run_km": 608.5,
     "flights": 101,
     "hearths": 29,
-    "quests": 730,
+    "quests": 731,
     "xp": 3962833,
     "dungeons": 0,
-    "xp_per_hour": 51747,
-    "paced_hours": 65.0
+    "xp_per_hour": 51740,
+    "paced_hours": 65.01
    },
    "faster": "ours",
-   "diff": -0.06
+   "diff": -1.49
   }
  ]
 }

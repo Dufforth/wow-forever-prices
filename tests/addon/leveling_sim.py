@@ -4,6 +4,7 @@ point, learning costs by faction, selling back what you make, caps and the shopp
     python tests/addon/leveling_sim.py
 """
 import os
+from parts import expand
 import re
 import sys
 import lupa.lua51 as L
@@ -75,13 +76,14 @@ DufforthTweaksHelperLevelNPCs = { { "Horde Trainer", "Tailor", "H", "Orgrimmar",
 DufforthTweaksHelperLevelTrainers = { [12] = { 1, 50, 30, 2, 10, 30 } }
 DufforthTweaksHelperLevelVendors = { [900] = { 3, 5000, 1 } }
 PRICES = { [1] = 10, [2] = 1, [504] = 200, [900] = 3000 }
+SOLD = { [504] = { 7000 }, [505] = { 7000 } }
 """
 
 lua = L.LuaRuntime(unpack_returned_tuples=True)
 for _loc in ("Locale.lua", "LocaleES.lua"): lua.execute((__import__("pathlib").Path(__file__).resolve().parents[2] / "addon" / "DufforthTweaksHelper" / _loc).read_text(encoding="utf-8"))
 lua.execute(MOCK)
 lua.execute(DATA)
-for name in ("Crafting.lua", "Leveling.lua"):
+for name in expand(("Crafting.lua", "Leveling.lua")):
     lua.execute(source(name))
 g = lua.globals()
 V = g.DufforthTweaksHelperLeveling
@@ -98,7 +100,7 @@ lua.execute("function R(spell) for _, r in ipairs(DufforthTweaksHelperLevelRecip
 lua.execute("""function PLAN(skill, target, options, known)
   known = known or { spells = {}, scanned = {} }
   local side = FACTION == "Horde" and "H" or "A"
-  P = DufforthTweaksHelperLeveling.Plan(2, skill, target, known, options or { unlearned = true, resale = true }, PRICES, side)
+  P = DufforthTweaksHelperLeveling.Plan(2, skill, target, known, options or { unlearned = true, resale = true, travel = true }, PRICES, side, SOLD)
   local out = {}
   for _, s in ipairs(P.steps) do out[#out + 1] = s.recipe[9] .. " " .. s.from .. "-" .. s.to end
   return table.concat(out, ", ")
@@ -116,23 +118,40 @@ plan = lua.eval("PLAN(1, 75)")
 check("cheapest per point: Bolt while orange, then the cheaper recipes as they open", plan.startswith("Bolt 1-"), plan)
 check("Fancy is never used: one material has no price", "Fancy" not in plan)
 check("other professions' recipes are ignored", "Smithing" not in plan)
-check("Robe's resale (200c on the AH) makes it pay for itself once learnable", "Robe 40-" in plan, plan)
+check("Robe pays its materials back, so it beats losing the gold on Vest", "Robe 40-" in lua.eval("PLAN(40, 75)"), lua.eval("PLAN(40, 75)"))
+plan = lua.eval("PLAN(1, 75)")
 check("plan reaches the cap", lua.eval("P.reached") == 75 and lua.eval("P.stoppedAt") is None)
 check("totals add up", lua.eval("P.total") == lua.eval("P.materials - P.resale + P.learning"))
 crafts = lua.eval("(function() local n = 0; for _, s in ipairs(P.steps) do n = n + s.crafts end; return n end)()")
 check("crafts add up", crafts == lua.eval("P.crafts"))
+# The plan returns the most gold without gambling (user, 2026-11-29): a vendor, or fast auction sales only.
 lua.execute("PRICES[505] = 100000; PRICES[4] = 1")
 lua.eval("PLAN(1, 15)")
-check("a craft that sells for a profit doesn't win by needing more crafts per point", lua.eval("P.steps[1].chance") == 1, lua.eval("P.steps[1].recipe[9]"))
-check("selling back recovers at most 80% of the materials", all(lua.eval(f"P.steps[{i}].candidate.back <= P.steps[{i}].candidate.materials * 0.8 + 1e-9") for i in range(1, int(lua.eval("#P.steps")) + 1)))
+check("a fast seller that pays more than it costs wins, and its sale counts",
+      lua.eval("P.steps[1].recipe[9]") == "Fancy" and lua.eval("P.steps[1].back") == lua.eval("P.steps[1].crafts") * 95000 and lua.eval("P.total") < 0, lua.eval("P.total"))
+lua.execute("SOLD[505] = { 19 }")
+lua.eval("PLAN(1, 15)")
+check("an item that barely sells counts at the vendor's price only", lua.eval("P.total") >= 0, lua.eval("P.total"))
+lua.execute("SOLD[505] = { 35 }; R(15)[8] = 7")
+lua.eval("PLAN(1, 10)")
+check("no more than a day of sales counts at the auction house, the rest at the vendor",
+      lua.eval("P.steps[1].atAH") == 5 and lua.eval("P.steps[1].back") == 5 * 95000 + (lua.eval("P.steps[1].crafts") - 5) * 7,
+      (lua.eval("P.steps[1].atAH"), lua.eval("P.steps[1].back")))
+lua.execute("R(15)[8] = 200000")
+lua.eval("PLAN(1, 10)")
+check("a vendor that pays more than the auction house takes them all", lua.eval("P.steps[1].atAH") == 0 and lua.eval("P.steps[1].back") == lua.eval("P.steps[1].crafts") * 200000)
+lua.execute("R(15)[8] = 0; SOLD[505] = { 7000, 500 }")
+lua.eval("PLAN(1, 10)")
+check("a price spike above the usual price counts at the usual", lua.eval("P.steps[1].back") == lua.eval("P.steps[1].crafts") * 475, lua.eval("P.steps[1].back"))
+lua.execute("SOLD[505] = { 7000 }")
 lua.execute("PRICES[505] = nil; PRICES[4] = nil")
 
-plan_no_resale = lua.eval("PLAN(1, 75, { unlearned = true, resale = false })")
-check("without selling back, Vest stays cheapest until Robe's better chance wins near the end", "Vest 30-74" in plan_no_resale, plan_no_resale)
+plan_no_resale = lua.eval("PLAN(1, 75, { unlearned = true, resale = false, travel = true })")
+check("without selling back, Vest stays to the cap: no change for the last few points", "Vest 30-75" in plan_no_resale, plan_no_resale)
 
 plan_known = lua.eval("PLAN(30, 60, { unlearned = false, resale = false })")
 check("only known recipes: no trainer or vendor recipes", "Vest" not in plan_known and "Gloves" not in plan_known, plan_known)
-plan_learn = lua.eval("PLAN(30, 60, { unlearned = true, resale = false })")
+plan_learn = lua.eval("PLAN(30, 60, { unlearned = true, resale = false, travel = true })")
 check("unknown recipes join when cheaper overall", "Gloves" in plan_learn or "Vest" in plan_learn, plan_learn)
 check("learning cost is counted once", lua.eval("P.learning") in (50, 3000), lua.eval("P.learning"))
 
@@ -149,8 +168,8 @@ lua.execute('PRICES[900] = nil; A, K, PL = DufforthTweaksHelperLeveling.Acquire(
 check("neutral vendors serve both sides", lua.eval("A") == 5000 and lua.eval("K") == "vendor" and lua.eval("PL[1].npc[1]") == "Goblin")
 
 # Selling back: the better of auction after the cut and vendor.
-check("resale uses the auction after the 5% cut", lua.eval("DufforthTweaksHelperLeveling.Resale(R(14), PRICES)")[0] == 190)
-check("resale uses the vendor when it pays more", lua.eval("DufforthTweaksHelperLeveling.Resale(R(10), PRICES)")[0] == 1)
+check("a fast seller counts the auction price after the 5% cut", lua.eval("DufforthTweaksHelperLeveling.Sale(R(14), PRICES, SOLD)")[1] == 190)
+check("with no sales data only the vendor counts", lua.eval("DufforthTweaksHelperLeveling.Sale(R(14), PRICES, nil)")[1] is None)
 
 # Stopping and shopping.
 lua.execute("PRICES[1] = nil")
@@ -161,6 +180,135 @@ lua.execute("SHOP = DufforthTweaksHelperLeveling.ShoppingList(P)")
 cloth = lua.eval("(function() for _, t in ipairs(SHOP) do if t.id == 1 then return t.count end end end)()")
 expected = lua.eval("(function() local n = 0; for _, s in ipairs(P.steps) do for _, p in ipairs(s.candidate.parts) do if p.id == 1 then n = n + p.count * s.crafts end end end; return n end)()")
 check("shopping list totals each material", cloth == expected and cloth > 0, cloth)
+
+# A craft with a cooldown is never a leveling step (user, 2026-11-29: "a waste of cd to ... transmute gold").
+lua.execute("""table.insert(DufforthTweaksHelperLevelRecipes, { 17, 2, 1, 70, 90, 507, 1, 5000, "Transmute: Cloth to Gold", "s", 0, { 2, 1 } })
+table.insert(DufforthTweaksHelperLevelRecipes, { 18560, 2, 1, 70, 90, 508, 1, 5000, "Mooncloth", "s", 0, { 2, 1 } })""")
+cd = lua.eval("PLAN(1, 75, nil, { spells = { [17] = true, [18560] = true }, scanned = {} })")
+check("cooldown recipes (transmutes, Mooncloth) are never planned, even known and cheapest", "Transmute" not in cd and "Mooncloth" not in cd and cd != "", cd)
+check("nor suggested for making a material", lua.eval("DufforthTweaksHelperLeveling.MakerOf(507, 2, 300)") is None)
+lua.execute("table.remove(DufforthTweaksHelperLevelRecipes); table.remove(DufforthTweaksHelperLevelRecipes)")
+
+# Green when the whole route is cheaper with it (user, 2026-11-29), while 1 craft in 4 still gives a point.
+# expensive gree recipes that is not leveling up to often").
+lua.execute("""KEEP = DufforthTweaksHelperLevelRecipes
+DufforthTweaksHelperLevelRecipes = {
+  { 20, 2, 1, 30, 50, 600, 1, 0, "Old", "s", 0, { 2, 1 } },      -- cheap, green from 40
+  { 21, 2, 1, 40, 60, 601, 1, 0, "Newer", "s", 0, { 1, 3 } },    -- six times the price, orange to 40
+}""")
+g1 = lua.eval("PLAN(1, 59, { unlearned = true, resale = false })")
+check("a green recipe is used when the route is cheaper with it", g1 == "Old 1-39, Newer 39-59", g1)
+check("with only green left it still plans", lua.eval("P.reached") == 59, g1)
+lua.execute("DufforthTweaksHelperLevelRecipes = KEEP")
+
+# Current prices (user, 2026-11-29: "check the current prices from AH and need to update dinamically").
+lua.execute("""DufforthTweaksHelperPrices = { at = 1000 }
+NOW = 1000 + 5 * 86400; time = function() return NOW end
+AGE = { [1] = 0, [2] = 9 }
+Auctionator = { API = { v1 = { GetAuctionPriceByItemID = function(_, id) return ({ [1] = 77, [2] = 88 })[id] end,
+  GetAuctionAgeByItemID = function(_, id) return AGE[id] end } } }
+C_AuctionHouse = { GetCommoditySearchResultInfo = function(id) return { unitPrice = 33 } end,
+  GetNumItemSearchResults = function() return 2 end,
+  GetItemSearchResultInfo = function(_, i) return { buyoutAmount = ({ 500, 400 })[i], quantity = 1 } end }
+function LIVE(id) local p = DufforthTweaksHelperLeveling.LivePrices("m", { [1] = 10, [2] = 20, [3] = 30 }); return p[id] end""")
+check("prices: Auctionator's newer scan beats the download", lua.eval("LIVE(1)") == 77)
+check("prices: an Auctionator scan older than the download loses", lua.eval("LIVE(2)") == 20)
+check("prices: without a newer one, the download", lua.eval("LIVE(3)") == 30)
+check("prices: your own search wins", lua.eval('DufforthTweaksHelperLeveling.ReadSearch("m", "COMMODITY_SEARCH_RESULTS_UPDATED", 1)') is True and lua.eval("LIVE(1)") == 33)
+lua.execute('DufforthTweaksHelperLeveling.ReadSearch("m", "ITEM_SEARCH_RESULTS_UPDATED", { itemID = 3 })')
+check("prices: an item search keeps the cheapest buyout", lua.eval("LIVE(3)") == 400)
+lua.execute("NOW = NOW + 3 * 86400")
+check("prices: an old search gives way to a newer scan", lua.eval("LIVE(1)") == 77)
+check("prices: the auction search events are watched", lua.eval("EVENTS.COMMODITY_SEARCH_RESULTS_UPDATED and EVENTS.ITEM_SEARCH_RESULTS_UPDATED") is True)
+lua.execute("Auctionator = nil; C_AuctionHouse = nil; DufforthTweaksHelperPrices = nil; DufforthTweaksHelperDB.leveling.seenPrices = nil; time = function() return 1000 end")
+
+# As few recipes as possible (user, 2026-11-29: "do not make me change recipes every 5 levels").
+lua.execute("""KEEP = DufforthTweaksHelperLevelRecipes
+DufforthTweaksHelperLevelRecipes = {
+  { 30, 2, 1, 70, 90, 700, 1, 0, "Steady", "s", 0, { 1, 2 } },   -- 20c, orange to 70
+  { 31, 2, 20, 25, 35, 701, 1, 0, "Blip", "s", 0, { 1, 1 } },    -- 10c, but only 20 to 30
+}""")
+few = lua.eval("PLAN(1, 70, { unlearned = true, resale = false })")
+check("a cheaper recipe good for only a few points doesn't force two changes", few == "Steady 1-70", few)
+lua.execute("DufforthTweaksHelperLevelRecipes = KEEP")
+
+# Little gold to spend (user, 2026-11-29): a dear craft doesn't win for what the auction house would pay later.
+lua.execute("""KEEP = DufforthTweaksHelperLevelRecipes
+DufforthTweaksHelperLevelRecipes = {
+  { 50, 2, 1, 40, 60, 900, 1, 0, "Cheap", "s", 0, { 1, 2 } },    -- 20c, sells to nobody
+  { 51, 2, 1, 40, 60, 901, 1, 0, "Rich", "s", 0, { 1, 100 } },   -- 1000c, 5000c on the AH
+  { 52, 2, 1, 40, 60, 902, 1, 0, "Close", "s", 0, { 3, 1 } },    -- 21c, 50c on the AH
+}
+PRICES[901] = 5000; SOLD[901] = { 7000 }; PRICES[3] = 21""")
+purse = lua.eval("PLAN(1, 40)")
+check("big auction profit doesn't make you spend a hundred times more", "Rich" not in purse, purse)
+lua.execute("PRICES[902] = 50; SOLD[902] = { 7000 }")
+purse = lua.eval("PLAN(1, 40)")
+check("about as cheap: the one that sells well wins", purse == "Close 1-40", purse)
+lua.execute("DufforthTweaksHelperLevelRecipes = KEEP; PRICES[901], PRICES[902], SOLD[901], SOLD[902], PRICES[3] = nil")
+
+# Trainers (user, 2026-11-29): a capital city's trainer is used and preferred; no other trainer or vendor trips.
+lua.execute("""KEEP, KT, KN = DufforthTweaksHelperLevelRecipes, DufforthTweaksHelperLevelTrainers, DufforthTweaksHelperLevelNPCs
+DufforthTweaksHelperLevelNPCs = { { "City", "", "H", "Thunder Bluff", 1, 1 }, { "Far", "", "H", "Desolace", 1, 1 } }
+DufforthTweaksHelperLevelTrainers = { [97] = { 1, 0, 1 }, [98] = { 2, 0, 1 } }
+DufforthTweaksHelperLevelRecipes = {
+  { 97, 2, 1, 40, 60, 960, 1, 0, "Capital", "t", 0, { 1, 3 } },
+  { 98, 2, 1, 40, 60, 961, 1, 0, "Far away", "t", 0, { 1, 1 } },
+}""")
+home = lua.eval("PLAN(1, 40, { unlearned = true, resale = false })")
+check("capital trainers are used, other trainers never", home == "Capital 1-40", home)
+lua.execute("DufforthTweaksHelperLevelRecipes, DufforthTweaksHelperLevelTrainers, DufforthTweaksHelperLevelNPCs = KEEP, KT, KN")
+
+# A master who only trains from 200 isn't suggested below it (user, 2026-11-29: Rogvar at Alchemy 195).
+lua.execute("""DufforthTweaksHelperLevelTalk = { Rogvar = 200 }
+PL = { { npc = { "Rogvar", "", "H", "Swamp of Sorrows" } }, { npc = { "Halsey", "", "H", "Undercity" } } }""")
+check("below 200 Rogvar is left out", lua.eval('DufforthTweaksHelperLeveling.Open(PL, 195)[1].npc[1]') == "Halsey" and lua.eval('#DufforthTweaksHelperLeveling.Open(PL, 195)') == 1)
+check("from 200 he's offered", lua.eval('#DufforthTweaksHelperLeveling.Open(PL, 200)') == 2)
+check("real data: Troll's Blood Elixir is a recipe item, not Yelmak's", "\"Troll's Blood Elixir\",\"i\"" in source("LevelingData.lua"))
+check("real data knows Rogvar trains from 200", '["Rogvar"]=200' in source("LevelingData.lua"))
+lua.execute("DufforthTweaksHelperLevelTalk = nil")
+
+# One visit per trainer (user, 2026-11-29): the rank trainer's recipes you can learn there and then, nothing later.
+lua.execute("""KEEP, KT, KN = DufforthTweaksHelperLevelRecipes, DufforthTweaksHelperLevelTrainers, DufforthTweaksHelperLevelNPCs
+DufforthTweaksHelperLevelNPCs = { { "Master", "", "H", "Undercity", 1, 1 }, { "Other", "", "H", "Desolace", 1, 1 } }
+DufforthTweaksHelperLevelTrainers = { [80] = { 1, 0, 1 }, [81] = { 1, 0, 1 }, [82] = { 2, 0, 1 } }
+DufforthTweaksHelperLevelRecipes = {
+  { 80, 2, 140, 200, 220, 930, 1, 0, "Now", "t", 0, { 1, 2 } },
+  { 81, 2, 170, 200, 220, 931, 1, 0, "Later", "t", 0, { 1, 1 } },
+  { 82, 2, 140, 200, 220, 932, 1, 0, "Elsewhere", "t", 0, { 1, 1 } },
+}
+V = DufforthTweaksHelperLeveling.Visit(2, { how = "t", places = { { npc = { "Master" } } } }, 150)""")
+check("one visit: only that trainer's recipes you can already learn", lua.eval("V[80]") is True and lua.eval("V[81]") is None and lua.eval("V[82]") is None)
+visit = lua.eval("PLAN(150, 190, { unlearned = true, resale = false, visit = V })")
+check("one visit: the plan uses that capital trainer and never one outside a capital", "Now 150-" in visit and "Elsewhere" not in visit, visit)
+lua.execute("DufforthTweaksHelperLevelRecipes, DufforthTweaksHelperLevelTrainers, DufforthTweaksHelperLevelNPCs = KEEP, KT, KN")
+
+# Green when it's very cheap and pays back (user, 2026-11-29).
+lua.execute("""KEEP = DufforthTweaksHelperLevelRecipes
+DufforthTweaksHelperLevelRecipes = {
+  { 90, 2, 1, 30, 50, 940, 1, 9, "Old green", "s", 0, { 1, 1 } },  -- 10c, vendor 9c, green from 40
+  { 91, 2, 40, 80, 90, 941, 1, 0, "New dear", "s", 0, { 1, 10 } }, -- 100c, nothing back
+}""")
+g = lua.eval("PLAN(1, 50, { unlearned = true, resale = true })")
+check("a very cheap green that pays back is kept past green", lua.eval("P.steps[1].recipe[9]") == "Old green" and lua.eval("P.steps[1].to") > 40, g)
+lua.execute("DufforthTweaksHelperLevelRecipes[1][12] = { 1, 100 }")
+g = lua.eval("PLAN(1, 50, { unlearned = true, resale = true })")
+check("a green that is dearer than the orange one stops at green", lua.eval("P.steps[1].to") <= 40, g)
+lua.execute("DufforthTweaksHelperLevelRecipes = KEEP")
+
+# The goal is max skill without losing gold, not profit (user, 2026-11-29).
+lua.execute("""KEEP = DufforthTweaksHelperLevelRecipes
+DufforthTweaksHelperLevelRecipes = {
+  { 95, 2, 1, 40, 60, 950, 1, 0, "Loses", "s", 0, { 1, 2 } },     -- 20c, nothing back
+  { 96, 2, 1, 40, 60, 951, 1, 0, "Pays back", "s", 0, { 1, 3 } }, -- 30c, sells for 100c
+}
+PRICES[951] = 100; SOLD[951] = { 7000 }""")
+even = lua.eval("PLAN(1, 40)")
+check("a bit dearer but you get the gold back: it wins over losing it", even == "Pays back 1-40", even)
+lua.execute("DufforthTweaksHelperLevelRecipes[2][12] = { 1, 500 }; PRICES[951] = 100000")
+even = lua.eval("PLAN(1, 40)")
+check("profit doesn't make you spend a hundred times more", even == "Loses 1-40", even)
+lua.execute("DufforthTweaksHelperLevelRecipes = KEEP; PRICES[951], SOLD[951] = nil")
 
 # Reading professions and the cap.
 check("reads skill and cap", lua.eval('DufforthTweaksHelperLeveling.ReadProfessions().Tailoring.rank') == 40 and lua.eval('DufforthTweaksHelperLeveling.ReadProfessions().Tailoring.max') == 75)
@@ -180,7 +328,7 @@ real.execute(MOCK)
 real.execute('DufforthTweaksHelperProfessions = { "Alchemy", "Blacksmithing", "Cooking", "Enchanting", "Engineering", "First Aid", "Leatherworking", "Mining", "Tailoring" }')
 real.execute('DufforthTweaksHelperVendor = {}; DufforthTweaksHelperMaterialCrafts = {}')
 real.execute(source("LevelingData.lua"))
-for name in ("Crafting.lua", "Leveling.lua"):
+for name in expand(("Crafting.lua", "Leveling.lua")):
     real.execute(source(name))
 real.execute("""PR = {}
 for _, r in ipairs(DufforthTweaksHelperLevelRecipes) do for i = 1, #r[12], 2 do PR[r[12][i]] = 50 end; if r[11] > 0 then PR[r[11]] = 5000 end end
@@ -192,7 +340,21 @@ for p = 1, 9 do if p == 8 then OUT[p] = 0 else
 end end""")
 reached = [real.eval(f"OUT[{p}]") for p in range(1, 10)]
 check("real data: every crafting profession plans from 1 (with stand-in prices)", all(r > 1 for i, r in enumerate(reached) if i != 7), reached)
-check("Mining isn't offered in the tab: it levels by mining", 'GATHERING_NAMES = { Mining = true }' in source("Leveling.lua"))
+check("Mining isn't offered in the tab: it levels by mining", any('GATHERING_NAMES = { Mining = true }' in source(_p) for _p in expand(("Leveling.lua",))))
+real.execute("""CD = {} for p = 1, 9 do if p ~= 8 then
+  for _, s in ipairs(DufforthTweaksHelperLeveling.Plan(p, 1, 300, { spells = {}, scanned = {} }, { unlearned = true, resale = true }, PR, "H").steps) do
+    if string.find(s.recipe[9], "^Transmute") or s.recipe[1] == 18560 then CD[#CD + 1] = s.recipe[9] end end end end""")
+check("real data: no cooldown craft in any profession's plan", int(real.eval("#CD")) == 0, real.eval("table.concat(CD, ', ')"))
+# The same approach for every profession (user, 2026-11-29): a dear recipe never wins just by lasting longer.
+real.execute("""KEEP = DufforthTweaksHelperLevelRecipes
+DufforthTweaksHelperLevelRecipes = {
+  { 40, 2, 1, 12, 30, 800, 1, 0, "Short", "s", 0, { 1, 1 } },
+  { 41, 2, 1, 14, 30, 801, 1, 0, "Gold sink", "s", 0, { 2, 1 } },
+}
+local pl = DufforthTweaksHelperLeveling.Plan(2, 1, 20, { spells = {}, scanned = {} }, { unlearned = true, resale = true }, { [1] = 10, [2] = 100000 }, "H")
+FIRST = pl.steps[1].recipe[9]
+DufforthTweaksHelperLevelRecipes = KEEP""")
+check("a recipe thousands of times dearer isn't picked to save one change", real.eval("FIRST") == "Short", real.eval("FIRST"))
 check("real data: tailoring plans all the way to 300 with prices for everything", real.eval("OUT[9]") == 300, real.eval("OUT[9]"))
 
 
@@ -233,7 +395,7 @@ end })
 print = function(t) CHAT[#CHAT + 1] = t end
 C_Timer = nil
 GetRealmName = function() return "Forever PvP" end
-DufforthTweaksHelperDB = {}
+DufforthTweaksHelperDB = { leveling = { travel = true } }
 function TEXTS()
   local out = {}
   for _, f in ipairs(FRAMES) do local t = rawget(f, "text"); if t and rawget(f, "shown") ~= false then out[#out + 1] = t end end
@@ -256,12 +418,12 @@ ui_lua = L.LuaRuntime(unpack_returned_tuples=True)
 for _loc in ("Locale.lua", "LocaleES.lua"): ui_lua.execute((__import__("pathlib").Path(__file__).resolve().parents[2] / "addon" / "DufforthTweaksHelper" / _loc).read_text(encoding="utf-8"))
 ui_lua.execute(MOCK)
 ui_lua.execute(UI)
-for name in ("Core.lua", "Prices.lua", "Crafts.lua", "Disenchant.lua", "Crafting.lua", "LevelingData.lua", "Leveling.lua"):
+for name in expand(("Core.lua", "Prices.lua", "Crafts.lua", "Disenchant.lua", "Crafting.lua", "LevelingData.lua", "Leveling.lua")):
     ui_lua.execute(source(name))
 ui_lua.execute("DufforthTweaksHelperLeveling.BuildPanel(PARENT, 424); DufforthTweaksHelperLeveling.Refresh()")
 texts = ui_lua.eval("TEXTS()")
 check("UI: the tab shows the profession, skill and cap", "Tailoring  |cffffffff40 / 75|r" in texts)
-check("UI: one-line summary and the total beside the view buttons", "To 75: about" in texts and "Total " in texts, texts[:300])
+check("UI: one-line summary and the total beside the view buttons", "To 75: about" in texts and "Spend " in texts, texts[:300])
 check("UI: asks to open the profession window once", "Open your Tailoring window once" in texts)
 
 # Layout: every line has its own row, so nothing can overlap (the user's screenshot showed a wrapped
@@ -272,7 +434,7 @@ check("UI: header lines stack top to bottom with room for one line each", all(a 
 check("UI: the rows start below the notice line", layout.rows <= layout.notice - 16)
 check("UI: summary, notice and row text never wrap into the next line",
       ui_lua.eval("(function() for _, f in ipairs(FRAMES) do if rawget(f, 'kind') == 'font' and rawget(f, 'point') and rawget(f, 'wrap') == nil then local p = rawget(f, 'point'); if p[1] == 'TOPLEFT' and (p[3] == -78 or p[3] == -94) then return false end end end return true end)()") is True)
-check("UI: no arrow characters in buttons, which the game's fonts can't draw", all("\u25b2" not in source(n) and "\u25bc" not in source(n) for n in ("Leveling.lua", "Crafting.lua", "AutoDisenchant.lua")))
+check("UI: no arrow characters in buttons, which the game's fonts can't draw", all("\u25b2" not in source(n) and "\u25bc" not in source(n) for n in expand(("Leveling.lua", "Crafting.lua", "AutoDisenchant.lua"))))
 check("UI: scroll arrows use the game's scroll textures", "UI-ScrollBar-Scroll" in source("Core.lua"))
 
 rows = ui_lua.eval("ROWS()")
@@ -372,7 +534,7 @@ function STEPLINE(n) local k = 0; for _, f in ipairs(ROWS()) do if f.row.step th
 check("button: no top button away from vendors", ui_lua.eval("PARENT.action.shown") is False)
 check("craft: every plan step has its own button", all(r.rowButton.shown for r in ui_lua.eval("ROWS()").values() if r.row.step))
 check("craft: a step you can't craft yet says why on the button",
-      all(r.rowButton.text in ("Craft", "Learn") and r.rowButton.enabled is False for r in ui_lua.eval("ROWS()").values() if r.row.step))
+      all(r.rowButton.text in ("Craft", "Learn", "Search") and r.rowButton.enabled is False for r in ui_lua.eval("ROWS()").values() if r.row.step))
 check("craft: hovering it says to open the window or where to learn", any("Open your Tailoring window" in ui_lua.eval("HOVER(STEPLINE(%d).rowButton)" % i) or "know" in ui_lua.eval("HOVER(STEPLINE(%d).rowButton)" % i) for i in (1, 2)))
 check("craft: material rows have no button away from the auction house and vendors", not any(r.rowButton.shown for r in ui_lua.eval("ROWS()").values() if r.row.part))
 ui_lua.execute('DufforthTweaksHelperDB.leveling.view = "shopping"; DufforthTweaksHelperLeveling.Refresh()')
@@ -583,12 +745,14 @@ check("nested: an item nobody crafts has none", ui_lua.eval("DufforthTweaksHelpe
 ui_lua.execute("""
 DufforthTweaksHelperDB.leveling.view = "plan"
 RSTEP = nil
-for _, f in ipairs(ROWS()) do if f.row.step and f.row.step.candidate.kind ~= "known" and (f.row.step.recipe[11] or 0) > 0 then RSTEP = RSTEP or f.row.step end end
+for _, f in ipairs(ROWS()) do if f.row.step and f.row.step.candidate.kind == "auction" then RSTEP = RSTEP or f.row.step end end
 if not RSTEP then
   -- Make the first step's recipe an item sold on the auction house (how "i", 5c).
   RSTEP = DufforthTweaksHelperLeveling.Current().plan.steps[1]
   RSTEP.recipe[10] = "i"; RSTEP.recipe[11] = 900001
   DufforthTweaksHelperPrices[DufforthTweaksHelper.MarketName()][900001] = 5
+  -- Near-free materials, so it stays the pick although a capital trainer's recipe is preferred.
+  for i = 1, #RSTEP.recipe[12], 2 do DufforthTweaksHelperPrices[DufforthTweaksHelper.MarketName()][RSTEP.recipe[12][i]] = 1 end
 end
 DufforthTweaksHelperLeveling.Refresh()
 function RLINE() for _, f in ipairs(ROWS()) do if f.row.step and f.row.step.recipe[1] == RSTEP.recipe[1] then return f end end end
@@ -676,6 +840,73 @@ check("button: nothing is printed to chat", int(ui_lua.eval("#CHAT")) == 0)
 ui_lua.execute('SKILLS = { { "Tailoring", false, false, 75, 0, 0, 75 } }; DufforthTweaksHelperLeveling.Refresh()')
 notice, empty = str(ui_lua.eval("PARENT.notice.text") or ""), str(ui_lua.eval("PARENT.empty.text") or "")
 check("at the cap: the cap note shows once", (notice + empty).count("at your cap") == 1, (notice, empty))
+
+# User scenario (2026-11-29): at 75, 150 and 225 the tab says where to train (NPC, zone) and still plans past the cap.
+ui_lua.execute("""
+SKILLNAME = "Alchemy"
+UnitLevel = function() return 34 end
+DufforthTweaksHelperDB = { leveling = { view = "plan", travel = true } }
+DufforthTweaksHelperGuideUI = { Refresh = function() end }
+function AT(cap, name)
+  SKILLS = { { name or SKILLNAME, false, false, cap, 0, 0, cap } }
+  DufforthTweaksHelperDB.leveling.profession = name or SKILLNAME
+  DufforthTweaksHelperLeveling.Refresh()
+end
+function NAMES() local out = {} for _, f in ipairs(ROWS()) do out[#out + 1] = (f.name.text or "") .. " // " .. (f.sub.text or "") end return table.concat(out, "\\n") end
+""")
+for cap, rank, who, zone in ((75, "Journeyman", None, None), (150, "Expert", "Doctor Herbert Halsey", "Undercity"),
+                             (225, "Artisan", "Rogvar", "Swamp of Sorrows")):
+    ui_lua.execute(f"AT({cap})")
+    rows = ui_lua.eval("ROWS()")
+    text = ui_lua.eval("NAMES()")
+    first = ui_lua.eval("ROWS()[1]")
+    head = first.name.text + " | " + first.sub.text
+    check(f"cap {cap}: the first row names the trainer, zone and spot",
+          f"Train {rank}: " in head and re.search(r"\d+, \d+", head) is not None and (who is None or (who in head and zone in head)), head)
+    steps = ui_lua.eval("(function() local n = 0 for _, f in ipairs(ROWS()) do if f.row.step then n = n + 1 end end return n end)()")
+    check(f"cap {cap}: a next-rank line, then a plan past the cap", f"Next rank, after you train {rank}:" in text and steps > 0, text[:400])
+    check(f"cap {cap}: the plan starts at the cap and goes higher",
+          ui_lua.eval("DufforthTweaksHelperLeveling.Current().plan.reached") > cap)
+    check(f"cap {cap}: no Craft button for a rank you don't have",
+          ui_lua.eval("(function() for _, f in ipairs(ROWS()) do if f.row.craft and string.find(f.row.craft.label, 'Craft') then return false end end return true end)()") is True)
+    print(f"     cap {cap}: {len(rows)} rows shown (before: 0), {steps} plan steps | {head}")
+ui_lua.execute("AT(150)")
+check("cap 150: Rogvar, who only trains from 200, isn't named", "Rogvar" not in ui_lua.eval("NAMES()"), ui_lua.eval("NAMES()")[:200])
+ui_lua.execute("AT(225)")
+text = ui_lua.eval("NAMES()")
+check("at the cap: recipes you don't know say when to learn them", "Learn at " in text, text[:500])
+check("at the cap: your level short of the rank's is said", "you're 34" in ui_lua.eval("ROWS()[1].sub.text"))
+check("at the cap: only your faction's trainers", "Kylanna" not in text)
+tip = ui_lua.eval("HOVER(ROWS()[1])")
+check("at the cap: the trainer hover says needs, places and the click", "Rogvar" in tip and "Needs " in tip and "arrow points there" in tip, tip)
+ui_lua.execute("ROWS()[1].scripts.OnClick(ROWS()[1])")
+check("at the cap: a click points the guide arrow at the trainer, no game waypoint",
+      ui_lua.eval("DufforthTweaksHelperGuideUI.override.map") == 1435 and all("SetUserWaypoint" not in source(_p) for _p in expand(("Leveling.lua",))),
+      ui_lua.eval("DufforthTweaksHelperLeveling.Current().status.text"))
+ui_lua.execute("PARENT.shopButton.scripts.OnClick(PARENT.shopButton)")
+text = ui_lua.eval("NAMES()")
+check("at the cap: the shopping list has the trainer and what to buy", "Train Artisan" in text and "each" in text, text[:400])
+ui_lua.execute("PARENT.planButton.scripts.OnClick(PARENT.planButton)")
+ui_lua.execute("FACTION = 'Alliance'; AT(225)")
+check("at the cap: Alliance gets Alliance trainers", "Kylanna" in ui_lua.eval("NAMES()"), ui_lua.eval("NAMES()")[:200])
+ui_lua.execute("FACTION = 'Horde'; AT(150, 'Cooking')")
+check("a rank from a book says which one and who sells it", "Buy Expert Cookbook from Wulan" in ui_lua.eval("NAMES()"), ui_lua.eval("NAMES()")[:200])
+ui_lua.execute("AT(225, 'First Aid')")
+check("a rank from a quest says which one and who gives it", "Quest Triage: Doctor Gregory Victor" in ui_lua.eval("NAMES()"), ui_lua.eval("NAMES()")[:200])
+# A recipe you can't learn: right-click takes it out, and you can bring it back (user, 2026-11-29).
+ui_lua.execute("DufforthTweaksHelperDB.leveling.view = 'plan'; FACTION = 'Horde'; AT(150, 'Alchemy')")
+ui_lua.execute("function FIRSTSTEP() for _, f in ipairs(ROWS()) do if f.row.step then return f end end end")
+gone = ui_lua.eval("FIRSTSTEP().row.step.recipe[9]")
+ui_lua.execute("FIRSTSTEP().scripts.OnClick(FIRSTSTEP(), 'RightButton')")
+text = ui_lua.eval("NAMES()")
+check("skip: a right-click takes the recipe out of the plan", ui_lua.eval("FIRSTSTEP().row.step.recipe[9]") != gone and "Skipped recipes: 1" in text, (gone, text[:300]))
+ui_lua.execute("for _, f in ipairs(ROWS()) do if f.row.skipped then f.scripts.OnClick(f, 'LeftButton') break end end")
+check("skip: a click on that line brings it back", ui_lua.eval("FIRSTSTEP().row.step.recipe[9]") == gone)
+
+ui_lua.execute("DufforthTweaksHelperLevelRanks = {}; AT(225)")
+check("no trainer data: still says what to do, with 'an' before Alchemy", "Train Artisan at an Alchemy trainer" in ui_lua.eval("NAMES()"), ui_lua.eval("NAMES()")[:200])
+ui_lua.execute("REALRECIPES = DufforthTweaksHelperLevelRecipes; DufforthTweaksHelperLevelRecipes = {}; AT(225)")
+check("nothing to plan past the cap: the line says why", "No recipe with prices gives points at 225" in ui_lua.eval("NAMES()"), ui_lua.eval("NAMES()")[:300])
 
 print(f"\n{len(fails)} failed" if fails else "\nall passed")
 sys.exit(1 if fails else 0)

@@ -102,16 +102,16 @@ def farming(items, farm):
         if not price:
             continue
         for creature, _, per_kill in drop["d"]:
-            value.setdefault(creature, []).append((per_kill * price, r["name"]))
+            value.setdefault(creature, []).append((per_kill * price, r["name"], iid))
     out = []
     for c, drops in value.items():
         cr = creatures.get(c)
         if not cr or cr.get("dungeon") or cr.get("rank") not in ("normal", None, ""):
             continue
-        total = sum(v for v, _ in drops)
-        best = max(drops)[1]
+        total = sum(d[0] for d in drops)
+        _, best, best_id = max(drops)
         out.append({"monster": cr["name"], "level": f"{cr['minLevel']}-{cr['maxLevel']}", "zone": cr["zone"],
-                    "per_kill": total, "per_hour": total * 3600 / KILL_SECONDS, "best_drop": best, "spawns": cr.get("spawns", 0)})
+                    "per_kill": total, "per_hour": total * 3600 / KILL_SECONDS, "best_drop": best, "best_id": best_id, "spawns": cr.get("spawns", 0)})
     df = pd.DataFrame(out)
     return df[df["spawns"] >= 5].sort_values("per_hour", ascending=False) if len(df) else df
 

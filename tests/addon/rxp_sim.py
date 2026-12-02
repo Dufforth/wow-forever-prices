@@ -3,6 +3,7 @@
 loops, the ghost arrow, event marks, targets and auto quest, joining ahead, and a step-by-step walk of the real
 Durotar route (GuideData.lua) against RestedXP's own step order (user, 2026-11-27: "at 100%")."""
 import sys
+from parts import expand
 from pathlib import Path
 
 import lupa.lua51 as L
@@ -20,7 +21,7 @@ def check(label, cond, detail=""):
 
 def runtime():
     lua = L.LuaRuntime(unpack_returned_tuples=True)
-    for f in ("Locale.lua", "LocaleES.lua", "Guide.lua", "GuideRx.lua"):
+    for f in expand(("Locale.lua", "LocaleES.lua", "Guide.lua", "GuideRx.lua")):
         lua.execute((ADDON / f).read_text(encoding="utf-8"))
     lua.execute("""
 G = DufforthTweaksHelperGuide
@@ -29,6 +30,7 @@ function GAME(T)
   return {
     level = function() return T.level end, classBit = function() return 1 end, raceBit = function() return 2 end,
     who = function() return { class = T.class or "WARRIOR", race = T.race or "Orc", faction = "Horde" } end,
+    groupQuests = function() return T.group == true end,
     done = function(id) return T.done[id] == true end, inLog = function(id) return T.log[id] == true end,
     complete = function(id) return T.complete[id] == true end, zone = function() return T.zone end,
     logIds = function() local o = {} for id in pairs(T.log) do o[#o + 1] = id end table.sort(o) return o end,
@@ -241,12 +243,13 @@ def interface_parts(lua):
     run("SAVED.rx = nil; T = NEWT({ level = 1 }); T.pos = { 'Durotar', 0, 0 }")
     # 3. Pins: every point of the active steps, with the step number; reached points go; lines join a step's points.
     pins = ev("(function() local o = {} for _, p in ipairs(M():RxPins()) do o[#o+1] = p.n .. '@' .. p.x .. ',' .. p.y end return J(o) end)()")
-    check("pins: every point of the active steps, side step first", pins == "1@20,20,1@30,20,2@40,60", pins)
-    check("pins: a line between the points of one step", ev("#M():RxPinLines(M():RxPins())") == 1)
+    check("pins: walk-through points have no pin (RestedXP's hidePin)", pins == "2@40,60", pins)
+    check("pins: the route lines still know them", ev("#M():RxPins(true)") == 3)
+    check("pins: a line between the points of one step", ev("#M():RxPinLines(M():RxPins(true))") == 1)
     run("T.pos = { 'Durotar', 20.2, 20 }; M():RxArrow(); T.pos = { 'Durotar', 0, 0 }")
-    pins = ev("(function() local o = {} for _, p in ipairs(M():RxPins()) do o[#o+1] = p.n .. '@' .. p.x end return J(o) end)()")
+    pins = ev("(function() local o = {} for _, p in ipairs(M():RxPins(true)) do o[#o+1] = p.n .. '@' .. p.x end return J(o) end)()")
     check("pins: a reached point is gone", pins == "1@30,2@40", pins)
-    check("pins: the arrow's point is marked", ev("(function() for _, p in ipairs(M():RxPins()) do if p.arrow then return p.x end end end)()") == 30)
+    check("pins: the arrow's point is marked", ev("(function() for _, p in ipairs(M():RxPins(true)) do if p.arrow then return p.x end end end)()") == 30)
     # 4. Nameplate names: the step's NPCs, monsters and rare monsters (the sound is for the rare ones).
     check("scan: names and their kind", ev("(function() local s = M():RxScanNames() return s['Mottled Boar'] .. s['Warlord Kolkanis'] .. s['Gornek'] end)()") == "mobustg")
     # 5. Dropping the other starts' routes: questline guides and the kept start stay.
@@ -378,7 +381,7 @@ def ui_box():
     ui.execute(FIXTURE)
     ui.execute("DATA.routes.Mulgore = { races = { 'Tauren' }, rxp = true, parts = { '1-6 Mulgore' }, steps = {}, rx = {} }")
     ui.execute("DufforthTweaksHelperGuideData = DATA")
-    for f in ("Guide.lua", "GuideRx.lua", "GuideUI.lua", "GuideRxUI.lua"):
+    for f in expand(("Guide.lua", "GuideRx.lua", "GuideUI.lua", "GuideRxUI.lua")):
         ui.execute((ADDON / f).read_text(encoding="utf-8"))
     ev, run = ui.eval, ui.execute
     rx = "DufforthTweaksHelperGuideRxUI"
@@ -404,7 +407,13 @@ def ui_box():
     run("box.grip.scripts.OnMouseDown(box.grip); box.scripts.OnSizeChanged(box, 420, 900); box.grip.scripts.OnMouseUp(box.grip)")
     run("GU.follow, GU.scrolled = true, false; GU.Refresh()")
     nums = ev("(function() local o = {} for k = 1, 40 do local r = box.rows[k] if r and r.shown and not r.isHeader then o[#o+1] = r.num.text end end return table.concat(o, ',') end)()")
-    check("list: one row per step, numbered per part like RestedXP (only steps for you)", str(nums).startswith("1,2,3,4,5,6,1"), nums)
+    # RestedXP's guide list (user, 2026-11-28: "exact same steps and design as rested xp"): the part you're in only.
+    check("list: one row per step of the part you're in, from your step down like RestedXP (only steps for you), no other part",
+          str(nums) == "2,3,4,5,6", nums)
+    run("GU.Scroll(-1)")
+    up = ev("(function() local o = {} for k = 1, 40 do local r = box.rows[k] if r and r.shown and not r.isHeader then o[#o+1] = r.num.text end end return table.concat(o, ',') end)()")
+    check("list: scrolling up shows the steps behind you", str(up) == "1,2,3,4,5,6", up)
+    run("GU.follow, GU.scrolled = true, false; GU.Refresh()")
     run("R2 = nil; for k = 1, 40 do local r = box.rows[k] if r and r.shown and r.rx == 2 then R2 = r end end")
     check("list: the row holds every line of the step", ev("R2 ~= nil and string.find(R2.label.text, '\\n') ~= nil") is True, ev("R2 and R2.label.text"))
     run("R2.check.scripts.OnClick(R2.check)")
@@ -426,12 +435,12 @@ def ui_box():
     check("menu: until then the guide stays on your start", ev("GU.RouteName()") == "Durotar", ev("GU.RouteName()"))
     run("DufforthTweaksHelperDB.guide.guideName = nil; DufforthTweaksHelperDB.guide.pendingPart = nil; DufforthTweaksHelperGuideUI.Saved('Durotar').rx = nil; GU.Refresh()")
     # 4. Map and minimap pins at every point of the active steps, numbered by step, lines between a step's points.
-    run("GU.SafeDrawMap()")
+    run("GU.CharData().routeLines = true; GU.SafeDrawMap()")
     labels = ev("(function() local o = {} for _, w in ipairs(HBD.world) do o[#o+1] = w.icon.num.text end return table.concat(o, ',') end)()")
-    check("map: a pin at each point of the active steps, with its step number", labels == "1,1,2", labels)
+    check("map: a pin at each pinned point of the active steps, with its step number", labels == "2", labels)
     check("map: a line between the points of a step", ev("(function() local n = 0 for _, l in ipairs(LINES) do if l.shown then n = n + 1 end end return n end)()") == 1)
     run("GU.DrawMinimapPins(GU.model)")
-    check("minimap: the same pins", ev("#HBD.mini") == 3 and ev("HBD.mini[3].x") == 0.4, ev("#HBD.mini"))
+    check("minimap: the same pins", ev("#HBD.mini") == 1 and ev("HBD.mini[1].x") == 0.4, ev("#HBD.mini"))
     # 5. Nameplates: names of the active steps' monsters; a sound for rare ones (.unitscan), once a minute.
     run("NAMES.nameplate1 = 'Warlord Kolkanis'; " + fire + "'NAME_PLATE_UNIT_ADDED', 'nameplate1')")
     check("scan: a rare monster's nameplate plays a sound and flashes the game icon", ev("#SOUNDS") == 1 and ev("FLASHES") == 1)
@@ -441,7 +450,7 @@ def ui_box():
     check("scan: again after a minute", ev("#SOUNDS") == 2)
     run("NAMES.mouseover = 'Mottled Boar'; " + fire + "'UPDATE_MOUSEOVER_UNIT')")
     check("scan: a step's monster is seen, no sound", ev("#SOUNDS") == 2 and ev(rx + ".seen['Mottled Boar']") == 200)
-    macro = str(ev("DufforthTweaksHelperGuideBar.target.attrs.macrotext"))
+    macro = str(ev("DufforthTweaksHelperGuideBar.buttons[1].attrs.macrotext"))
     check("scan: the target button goes for the rare one seen first", macro.split("\n")[1:2] == ["/targetexact Warlord Kolkanis"], macro)
     run("DufforthTweaksHelperDB.guide.scanSound = false; NOW = 400; " + fire + "'NAME_PLATE_UNIT_ADDED', 'nameplate1')")
     check("scan: the Menu option turns the sound off", ev("#SOUNDS") == 2)
@@ -463,19 +472,21 @@ def ui_box():
     # bigger", and a "2899" step counter): no top strip or counter, the card first, the part line under it, Menu and
     # minimize as small icons; back / skip / best are in the Menu; pins carry RestedXP's step numbers.
     run("DufforthTweaksHelperGuideUI.Saved('Durotar').rx = nil; LOG = {}; GU.Refresh()")
-    check("compact: no step counter or arrows on top", ev("box.stepNum.shown or box.back.shown or box.skip.shown") is False)
-    check("compact: no Best button or strip on top", ev("box.best.shown or box.strip.shown") is False)
+    check("header: previous, next, menu and minimize icons; no step counter", ev("box.back.shown and box.skip.shown and not box.stepNum.shown") is True)
+    check("no header strip, no Best button (user, 2026-11-28: the footer has the icons)", ev("not box.strip.shown and not box.best.shown") is True)
     check("compact: Menu and minimize stay, as small icons", ev("box.menuButton.shown and box.hide.shown") is True
           and ev("box.menuButton.size[1] <= 18 and box.hide.size[1] <= 18") is True, ev("box.menuButton.size and box.menuButton.size[1]"))
     run("DufforthTweaksHelperDB.guide.size = nil; box.w, box.h = false, false; GU.switchNote, GU.viewing, GU.override = nil, nil, nil; GU.Refresh()")
     run(find_block(2))
     check("compact: about RestedXP's width (a new box: the card is under 230)", ev("B1.size[1]") <= 230, ev("B1.size[1]"))
-    check("compact: the first card starts at the top", ev("box.blocks[1].pt[5]") >= -6, ev("box.blocks[1].pt[5]"))
-    check("compact: the part line sits under the cards", ev("box.progress.pt[5] < B1.pt[5]") is True, ev("box.progress.pt[5]"))
-    run("box.skipRow.scripts.OnClick(box.skipRow)")
-    check("Menu: 'Skip this step' moves the pointer on", ev("GU.model:RxAt()") > 2, ev("GU.model:RxAt()"))
-    run("box.backRow.scripts.OnClick(box.backRow)")
-    check("Menu: 'Previous step' goes back", ev("GU.model:RxAt()") == 2, ev("GU.model:RxAt()"))
+    check("compact: the first card starts right under the header", ev("box.blocks[1].pt[5]") >= -28, ev("box.blocks[1].pt[5]"))
+    check("footer: the part's name under the cards, like RestedXP's banner (user, 2026-11-28)", ev("box.bar.shown and box.bar.pt[5] < B1.pt[5]") is True,
+          ev("box.bar.pt[5]"))
+    check("compact: no zone % bar (RestedXP has none)", ev("box.progress.shown") is False)
+    run("box.skip.scripts.OnClick(box.skip)")
+    check("header: the next icon moves the pointer on", ev("GU.model:RxAt()") > 2, ev("GU.model:RxAt()"))
+    run("box.back.scripts.OnClick(box.back)")
+    check("header: the previous icon goes back", ev("GU.model:RxAt()") == 2, ev("GU.model:RxAt()"))
     check("Menu: 'Best step for my level' is there", ev("box.bestRow ~= nil and box.bestRow.text ~= nil") is True)
     run("GU.DrawMinimapPins(GU.model)")
     labels = ev("(function() local o = {} for _, p in ipairs(HBD.mini) do o[#o+1] = p.icon.num.text end return table.concat(o, ',') end)()")
@@ -488,9 +499,12 @@ def ui_box():
     run("B1.scripts.OnMouseUp(B1, 'LeftButton')")
     check("card click on your step: no 'Arrow on' bar", ev("GU.override == nil and not box.viewBar.shown") is True, ev("GU.override and GU.override.text"))
     run("GU.PinStep(DATA.routes.Durotar.rx[8].a)")
-    text = str(ev("box.viewBar.label.text"))
-    check("a pinned step ahead: RestedXP's number in its part (step 8 = '6-10' step 1)", "Step 1:" in text and "Step 8" not in text and "Step 11" not in text, text)
-    check("the bar ends left of the corner icons", ev("box.viewBar.width") <= ev("box.blocks[1].size[1]") - 34, (ev("box.viewBar.width"), ev("box.blocks[1].size[1]")))
+    # 2026-11-28 (user: "exact same ... design as rested xp"): RestedXP has no "Arrow on" / "Viewing step" bar; "Back to
+    # my step" stays in the Menu.
+    check("a pinned step ahead: no bar over the cards on RestedXP's route", ev("box.viewBar.shown") is False)
+    run("GU.ViewStep(DATA.routes.Durotar.rx[8].a); GU.Refresh()")
+    check("viewing a list step: no 'Viewing step / Continue from here / Back to my step' bar, the card stays yours",
+          ev("box.viewBar.shown") is False and ev("GU.viewing") is None)
     run("GU.BackToStep()")
 
 

@@ -40,6 +40,7 @@ function RxUI.Extend(a)
         local faction = UnitFactionGroup and UnitFactionGroup("player")
         return { class = class, race = race, faction = faction }
     end
+    a.groupQuests = function() return RxUI.RestedXPGroupQuests() end
     a.objectiveIndexDone = function(id, k)
         if not (a.inLog(id) and C_QuestLog and C_QuestLog.GetQuestObjectives) then return nil end
         local ok, list = pcall(C_QuestLog.GetQuestObjectives, id)
@@ -215,6 +216,24 @@ function RxUI.RestedXPPlace(routeName)
              skip = type(c.stepSkip) == "table" and c.stepSkip or nil }
 end
 
+-- RestedXP's "group quests" setting for this character (its AceDB "RXPSettings": profileKeys[character] -> profile
+-- .enableGroupQuests). Forever's UnitName gives first and last name ("Testchar", "Lastname"), and RestedXP's key is
+-- them with a space; the usual AceDB "Name - Realm" key is tried too. Off when RestedXP isn't there (its default).
+function RxUI.RestedXPGroupQuests()
+    local s = rawget(_G, "RXPSettings")
+    if type(s) ~= "table" or type(s.profileKeys) ~= "table" or type(s.profiles) ~= "table" then return false end
+    if not UnitName then return false end
+    local first, last = UnitName("player") -- both names: "x and f()" would keep only the first
+    if type(first) ~= "string" or Secret(first) then return false end
+    local realm = GetRealmName and GetRealmName() or ""
+    local keys = { type(last) == "string" and last ~= "" and (first .. " " .. last) or nil, first .. " - " .. tostring(realm), first }
+    for _, k in pairs(keys) do
+        local profile = s.profiles[s.profileKeys[k] or ""]
+        if type(profile) == "table" then return profile.enableGroupQuests == true end
+    end
+    return false
+end
+
 function RxUI.Follow(model)
     if not (model and model.RxSync and model.route) then return false end
     local ok, moved = pcall(model.RxSync, model, RxUI.RestedXPPlace(model.routeName))
@@ -246,6 +265,8 @@ function RxUI.Scan(unit)
         end
     end
     if fresh and not (InCombatLockdown and InCombatLockdown()) then pcall(UI.Refresh) end
+    -- After the redraw (seen names move first): the monster's portrait on its button, like RestedXP's Active Targets.
+    if UI.ShowPortrait then pcall(UI.ShowPortrait, name, unit) end
     return kind
 end
 
@@ -288,7 +309,7 @@ local events = CreateFrame("Frame")
 RxUI.events = events
 for _, e in ipairs({ "UNIT_SPELLCAST_SUCCEEDED", "PLAYER_CONTROL_LOST", "MERCHANT_SHOW", "TRAINER_SHOW", "PET_STABLE_SHOW",
     "BANKFRAME_OPENED", "PLAYER_UNGHOST", "PLAYER_ALIVE", "HEARTHSTONE_BOUND", "TAXIMAP_OPENED", "PLAYER_REGEN_ENABLED",
-    "PLAYER_LOGIN", "NAME_PLATE_UNIT_ADDED", "UPDATE_MOUSEOVER_UNIT" }) do
+    "PLAYER_LOGIN", "NAME_PLATE_UNIT_ADDED", "UPDATE_MOUSEOVER_UNIT", "PLAYER_TARGET_CHANGED" }) do
     pcall(events.RegisterEvent, events, e)
 end
 events:SetScript("OnEvent", function(_, event, a1, _, a3)
@@ -296,6 +317,7 @@ events:SetScript("OnEvent", function(_, event, a1, _, a3)
     if event == "PLAYER_LOGIN" then pcall(RxUI.Prune); return
     elseif event == "NAME_PLATE_UNIT_ADDED" then pcall(RxUI.Scan, a1); return
     elseif event == "UPDATE_MOUSEOVER_UNIT" then pcall(RxUI.Scan, "mouseover"); return
+    elseif event == "PLAYER_TARGET_CHANGED" then pcall(RxUI.Scan, "target"); return
     elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
         if a1 ~= "player" or Secret(a3) then return end
         marked = (a3 == HEARTH_SPELL and RxUI.Mark("hearth")) or RxUI.Mark("cast", a3)

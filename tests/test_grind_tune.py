@@ -4,6 +4,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import tune_grind as tg  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent / "addon"))
+import parts  # noqa: E402
 
 
 def kill(pl=20, ml=20, xp=None, rested=0, fight=16.0, cycle=None, mob="Wolf", cast=False, cls="DRUID", spec="feral", group=None, at=1):
@@ -102,7 +104,8 @@ class AddonTest(unittest.TestCase):
         addon = Path(__file__).resolve().parents[1] / "addon" / "DufforthTweaksHelper"
         lua = L.LuaRuntime(unpack_returned_tuples=True)
         lua.execute("CreateFrame = function() return setmetatable({}, { __index = function() return function() end end }) end")
-        lua.execute((addon / "Grind.lua").read_text(encoding="utf-8"))
+        for part in parts.names("Grind.lua"):
+            lua.execute((addon / part).read_text(encoding="utf-8"))
         tune = tg.build_tune([kill(fight=8.0, cycle=20.0) for _ in range(25)] + [kill(ml=18, xp=tg.classic_xp(20, 18) * 0.9) for _ in range(12)])
         lua.execute(tg.tune_lua(tune))
         lua.execute("DufforthTweaksHelperGrind.ApplyTune(DufforthTweaksHelperGrindTune)")

@@ -7,3 +7,6 @@ __pycache__/
 .env
 .playwright-mcp/
 site/downloads/
+# Built from Wowhead's data: kept on this PC, never committed (user, 2026-11-30: "Build locally, stub in git")
+addon/DufforthTweaksHelper/MiningData.lua
+reports/mining-spots*

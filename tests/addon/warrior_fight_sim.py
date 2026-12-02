@@ -17,6 +17,7 @@ reset=target does nothing) or run both ways in two scenarios.
     python tests/addon/warrior_fight_sim.py -v       also prints each scenario's numbers
 """
 import os
+from parts import names, expand
 import random
 import re
 import sys
@@ -40,7 +41,7 @@ def build(spells, stances, level, shield=True, group=False, buffs=(), aoe=False)
     for _loc in ("Locale.lua", "LocaleES.lua"): lua.execute((__import__("pathlib").Path(__file__).resolve().parents[2] / "addon" / "DufforthTweaksHelper" / _loc).read_text(encoding="utf-8"))
     lua.execute(MOCK)
     lua.execute(source("Core.lua"))
-    lua.execute(source("Warrior.lua"))
+    [lua.execute(source(_p)) for _p in names("Warrior.lua")]
     g = lua.globals()
     g.SPELLS = lua.table_from(spells)
     g.FORMS = lua.table_from([STANCE_IDS[s] for s in stances])

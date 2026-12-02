@@ -66,8 +66,11 @@ function J(t) local o = {} for _, v in ipairs(t or {}) do o[#o + 1] = tostring(v
     run("SAVED = { skipped = {} }; T.log[1] = nil")
     check("sync to RestedXP's step id", ev("M():RxSync({ name = '1-6 A', stepId = 1009, guideId = 1000 })") is True and ev("M():RxAt()") == 2)
     run("SAVED.rx.at = 4")
-    check("same RestedXP place again: no move (you moved on here)", ev("M():RxSync({ name = '1-6 A', stepId = 1009, guideId = 1000 })") is False and ev("M():RxAt()") == 4)
-    check("sync by RestedXP's number when no id", ev("M():RxSync({ name = '6-10 B', step = 1 })") is False and ev("M():RxAt()") == 4)
+    # 2026-11-28 (user: "our guide must follow exact same steps ... as rested xp"): ours had run past RestedXP's step
+    # and stayed there because RestedXP's place hadn't changed. While RestedXP runs, its step is always ours.
+    check("same RestedXP place, ours ran ahead: back on RestedXP's step", ev("M():RxSync({ name = '1-6 A', stepId = 1009, guideId = 1000 })") is True and ev("M():RxAt()") == 2)
+    check("already on RestedXP's step: no move", ev("M():RxSync({ name = '1-6 A', stepId = 1009, guideId = 1000 })") is False and ev("M():RxAt()") == 2)
+    check("sync by RestedXP's number when no id", ev("M():RxSync({ name = '6-10 B', step = 1 })") is True and ev("M():RxAt()") == 4)
     check("sync: RestedXP's skipped side steps", ev("M():RxSync({ name = '01-06 A', step = 2, skip = { [1] = true } })") is True
           and ev("M():RxAt()") == 2 and ev("J(M():RxActive())") == "2", ev("J(M():RxActive())"))
     check("unknown part: no move", ev("M():RxSync({ name = '99-99 Z', step = 1 })") is False)
