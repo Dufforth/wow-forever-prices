@@ -12,6 +12,7 @@ LocaleES.lua
 Core.lua
 Prices.lua
 Crafts.lua
+CraftsData.lua
 Disenchant.lua
 AutoDisenchant.lua
 Crafting.lua

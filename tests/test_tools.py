@@ -4,6 +4,7 @@ import tempfile
 import unittest
 import zipfile
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
@@ -104,6 +105,13 @@ class AddonCraftsTests(unittest.TestCase):
         self.assertIn('{ 10, 9, 50, 900, 1, 2, 30, 4, 0, "Green \\"Robe\\"", { 3, 2, 2, 1 } },', text)
         self.assertIn("[3] = { 1, { 1, 2 } },", text)
         self.assertIn("DufforthTweaksHelperVendor = { [2]=10 }", text)
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(build_addon_crafts, "load_catalog", lambda: catalog):
+            build_addon_crafts.main(Path(folder) / "Crafts.lua")
+            head = (Path(folder) / "Crafts.lua").read_text(encoding="utf-8")
+            rows = (Path(folder) / "CraftsData.lua").read_text(encoding="utf-8")
+        self.assertEqual(head + rows, text)  # nothing lost or changed, only cut in two
+        self.assertNotIn("DufforthTweaksHelperCrafts = {", head)
+        self.assertIn("DufforthTweaksHelperCrafts = {", rows)
         self.assertEqual(build_addon_crafts.reagent_ids(catalog), ([1, 2, 3], [900]))
 
     def test_prices_cover_every_crafting_material(self):
