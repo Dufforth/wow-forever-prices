@@ -44,6 +44,29 @@ local function ShowHeaderLines(show)
     Lv.panel.summary:SetShown(show); Lv.panel.notice:SetShown(show)
 end
 
+-- The bracket buttons: which bracket, and Build / Rebuild / Rebuild from here.
+function Lv.ShowBracketButtons(bracket, saved, plan)
+    local b, r = Lv.panel.bracketButton, Lv.panel.replan
+    if not (b and r) then return end
+    b:SetShown(bracket ~= nil)
+    if bracket then b:SetText(string.format("%d-%d", bracket.from, bracket.to)) end
+    local label = (not bracket) and L["New plan"] or (saved and ((plan.broken and #plan.broken > 0) and L["Rebuild from here"] or L["Rebuild"])) or L["Build bracket plan"]
+    r:SetText(label)
+    r:SetWidth(label == L["Build bracket plan"] and 112 or (label == L["Rebuild from here"] and 100 or 70))
+    r.dthSelected = bracket ~= nil and not saved -- the call to action stands out until a plan is saved
+end
+
+-- Crafts left in the plan's current step for this recipe, or nil when that isn't the current step.
+function Leveling.CraftsLeft(spell)
+    local plan = Lv.current and Lv.current.plan
+    for _, s in ipairs(plan and plan.steps or {}) do
+        if not s.prerequisite then
+            return s.recipe[Lv.SPELL] == spell and s.crafts or nil
+        end
+    end
+    return nil
+end
+
 function Lv.UpdateProgress()
     if not (Lv.panel and Lv.panel.progress) then return end
     local c, now = crafting, Lv.Now()
@@ -59,12 +82,19 @@ function Lv.UpdateProgress()
         return
     end
     local castStart, castEnd = CastTimes()
-    local fraction, left = Leveling.CraftProgress(c, now, castStart, castEnd)
+    -- One count (user, 2026-12-06): what this batch did plus the crafts left in the plan's current step (as the step row and
+    -- the Craft button show), never above the batch you started.
+    local total = c.total
+    if not c.endedAt then
+        local left = Leveling.CraftsLeft(c.spell)
+        if left then total = math.min(c.total, math.max(c.done + left, c.done + 1)) end -- never more than the batch you started
+    end
+    local fraction, left = Leveling.CraftProgress(setmetatable({ total = total }, { __index = c }), now, castStart, castEnd)
     local bar = Lv.panel.progress
     bar:SetValue(fraction)
     local state = c.endedAt and (c.stopped and "stopped" or "done") or "crafting"
     bar:SetStatusBarColor(unpack(Lv.BAR_COLORS[state]))
-    bar.count:SetText(string.format("%d / %d", c.done, c.total))
+    bar.count:SetText(string.format("%d / %d", c.done, total))
     if state == "crafting" then
         bar.label:SetText(L["Crafting "] .. c.name)
         bar.timeLeft:SetText(string.format(L["about %s left"], Leveling.Duration(left)))
@@ -311,8 +341,14 @@ RefreshNow = function()
     local visit = rank and Leveling.Visit(chosen.index, rank, skill.rank) or nil
     local asked = visit and setmetatable({ visit = visit }, { __index = function(_, k) return options[k] end }) or options
     Lv.current.visit = visit
-    local plan, _, gone = Lv.PlanFor(chosen, skill.rank, target, known, asked, options, prices, sold, rank)
-    Lv.current.plan = plan
+    -- A saved bracket plan stays as it is; without one, today's live recommendation (user, 2026-12-06).
+    local bracket = not rank and Leveling.BracketOf(skill.rank, options.bracketPick) or nil
+    Lv.current.ctx = { chosen = chosen, bracket = bracket, known = known, asked = asked, prices = prices, priceCount = from, sold = sold, skill = skill.rank }
+    local plan, saved = Lv.BracketPlan(chosen, skill.rank, bracket, known, prices, sold)
+    local gone
+    if not plan then plan, _, gone = Lv.PlanFor(chosen, skill.rank, target, known, asked, options, prices, sold, rank) end
+    Lv.current.plan, Lv.current.saved = plan, saved
+    Lv.ShowBracketButtons(bracket, saved, plan)
     local number = 0 -- steps are numbered; a step that makes a material says which step it is for
     for _, s in ipairs(plan.steps) do
         if not s.prerequisite then number = number + 1; s.no = number end
@@ -322,6 +358,12 @@ RefreshNow = function()
     end
 
     local notes = Lv.current.notes
+    if saved then
+        notes[#notes + 1] = Leveling.BracketTag(saved)
+        if #plan.broken > 0 then
+            table.insert(notes, 1, string.format(L["|cffff8040This plan can't go on: %s can't be done any more (not known or not obtainable, or a material is gone). It is kept as it is: press Rebuild from here.|r"], table.concat(plan.broken, ", ")))
+        end
+    end
     if gone then notes[#notes + 1] = L["|cffffd100The saved plan couldn't be kept (a price or recipe changed), so this is a new plan.|r"] end
     if not download then notes[#notes + 1] = L["|cffff5555No prices for your market ("] .. market .. L["). Download the addon again from the Forever Prices page.|r"] end
     if known.scanned[chosen.name] ~= true then notes[#notes + 1] = L["|cffffd100Open your "] .. DufforthTweaksHelperLocale.Prof(chosen.name) .. L[" window once to read your recipes.|r"] end
@@ -346,6 +388,9 @@ RefreshNow = function()
             notes[#notes + 1] = string.format(L["A trip to trainers or vendors would save about %s (Classic data, not checked in Forever)."], Lv.Money(saved))
         end
     end
+    if bracket and not saved and not rank then
+        notes[#notes + 1] = string.format(L["|cffffd100No fixed plan yet: this one changes as you level. Press Build bracket plan (best at the auction house) to fix the plan for skill %d to %d.|r"], bracket.from, bracket.to)
+    end
     Lv.current.action = not rank and Lv.BuildAction(plan) or nil -- nothing to craft or buy for a rank you don't have yet
     if Lv.current.action and Lv.current.action.notice then table.insert(notes, 1, Lv.current.action.notice) end
     -- A button's result shows for a few seconds, then the line goes back to what's true now.
@@ -358,10 +403,15 @@ RefreshNow = function()
     local function Earlier()
         if skill.rank > 1 then
             local earlier = Lv.EarlierPlan(chosen, skill.rank, known, options, prices, sold)
-            if earlier and #earlier.steps > 0 then
-                Lv.rows[#Lv.rows + 1] = { earlierHeader = true, count = #earlier.steps, to = skill.rank }
+            local steps = {}
+            for _, st in ipairs(earlier and earlier.steps or {}) do steps[#steps + 1] = st end
+            -- The recipe you are on is one step, not a done one above and a current one below (user, 2026-12-06: "why im
+            -- seeing as early step the same step im currently in"): the current step then shows the whole range.
+            Leveling.MergeEarlier(steps, plan)
+            if #steps > 0 then
+                Lv.rows[#Lv.rows + 1] = { earlierHeader = true, count = #steps, to = skill.rank }
                 if Lv.DB().showEarlier then
-                    for _, s in ipairs(earlier.steps) do Lv.rows[#Lv.rows + 1] = { step = s, done = true } end
+                    for _, s in ipairs(steps) do Lv.rows[#Lv.rows + 1] = { step = s, done = true } end
                 end
             end
         end
@@ -425,13 +475,19 @@ RefreshNow = function()
                 end
             end
         end
+        if plan.leftovers and #plan.leftovers > 0 then
+            Lv.rows[#Lv.rows + 1] = { plain = { icon = "Interface\Icons\INV_Misc_Bag_08", name = L["Leftover materials"], sub = L["More than the rest of the plan needs: use them in the next bracket or sell them."] } }
+            for _, t in ipairs(plan.leftovers) do Lv.rows[#Lv.rows + 1] = { buy = t } end
+        end
         if rank then Earlier() end
         local skipped = 0
         for _, r in ipairs(DufforthTweaksHelperLevelRecipes or {}) do
             if r[Lv.PROF] == chosen.index and known.skip and known.skip[r[Lv.SPELL]] then skipped = skipped + 1 end
         end
         if skipped > 0 then Lv.rows[#Lv.rows + 1] = { skipped = skipped, profession = chosen.index } end
-        Lv.panel.summary:SetText(#plan.steps > 0 and string.format(L["To %d: about %d crafts in %d steps"], plan.reached, plan.crafts, #plan.steps) or "")
+        Lv.panel.summary:SetText(#plan.steps > 0 and string.format(L["To %d: about %d crafts in %d steps"], plan.reached, plan.crafts, #plan.steps)
+            .. ((plan.bonusPoints or 0) >= 1 and string.format(L[", +%d skill from making materials"], math.floor(plan.bonusPoints + 0.5)) or "")
+            .. ((plan.seconds or 0) > 0 and string.format(L[", about %s of crafting"], Leveling.Duration(math.ceil(plan.seconds))) or "") or "")
     end
     Lv.offset = math.max(0, math.min(Lv.offset, #Lv.rows - Lv.VisibleRows()))
     Lv.Draw()

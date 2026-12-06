@@ -134,6 +134,11 @@ local SPEND_WEIGHT = 0.25 -- how much the gold paid up front counts beside the g
 -- A green recipe is used while a point still comes at least 1 craft in 4, and only when the whole route comes out
 -- cheaper with it (user, 2026-11-29: "use green gear if is very cheap", "reach max level without loosing gold").
 local GREEN_CHANCE = 0.25
+-- Speed (user, 2026-12-06: "green gear that will take a lot of time to reach 5 or 10 points avoid that ... speed up and avoid
+-- gold lose"): crafting seconds cost gold in the plan, and a green point may not take more than this many seconds.
+local SECOND_VALUE = 2 -- copper per second of crafting
+local GREEN_MAX_SECONDS = 12 -- cast time / chance of a point, for a green recipe (orange and yellow are never held back)
+Leveling.SECOND_VALUE, Leveling.GREEN_MAX_SECONDS = SECOND_VALUE, GREEN_MAX_SECONDS
 local CITY_PREFER = 0.15 -- an auction-house recipe must be this much cheaper to beat a capital trainer's (user, 2026-11-29)
 -- Sold in seven days: below this, "it sells" isn't a promise (the Disenchant tab's MIN_AH_SALES_PER_WEEK, as the Money tab)
 local MIN_SOLD = (DufforthTweaksHelperDE and DufforthTweaksHelperDE.MIN_AH_SALES_PER_WEEK) or 20
@@ -256,7 +261,8 @@ local function Candidate(recipe, known, options, prices, side, sold)
     if not (allowed and cost) then return nil end
     local vendor, ah, daily, how = Leveling.Sale(recipe, prices, sold, cost / math.max(1, recipe[Lv.COUNT] or 1))
     return { recipe = recipe, acquire = acquire, kind = kind, places = places, parts = parts,
-        materials = cost, vendor = vendor, ah = ah, daily = daily, sale = how }
+        materials = cost, vendor = vendor, ah = ah, daily = daily, sale = how,
+        cast = (Leveling.CastTime(recipe)) }
 end
 
 -- Every recipe that still gives points between `skill` and `target`.
@@ -273,19 +279,27 @@ end
 Leveling.Candidate = Candidate
 
 -- What `units` of a candidate's product bring back now, and how many of them at the auction house.
-local function BackOf(options, listed, c, units)
-    if not options.resale then return 0, 0 end
+-- demand (optional): units of this product that later steps would otherwise buy, { units, each }. Those units are worth what
+-- they save (user, 2026-12-06: "light leather ... a -9 copper loss and that gives me leatherworking level ... i will use it in
+-- the next recipes"), not a vendor's or the auction's price. Used when choosing the route; Finish counts the real saving.
+local function BackOf(options, listed, c, units, demand)
+    local use, saved = demand and demand[c.recipe[Lv.PRODUCT]], 0
+    if use then
+        local n = math.min(units, use.units)
+        saved, units = n * use.each, units - n
+    end
+    if not options.resale then return saved, 0 end
     local atAH = c.ah and math.min(units, math.max(0, c.daily - (listed[c.recipe[Lv.PRODUCT]] or 0))) or 0
-    return atAH * (c.ah or 0) + (units - atAH) * c.vendor, atAH
+    return saved + atAH * (c.ah or 0) + (units - atAH) * c.vendor, atAH
 end
 
-function Leveling.Plan(professionIndex, skill, target, known, options, prices, side, sold)
+local function PlanOnce(professionIndex, skill, target, known, options, prices, side, sold, demand)
     prices = prices or {}
     local candidates = Leveling.Candidates(professionIndex, skill, target, known, options, prices, side, sold)
 
     local plan = { steps = {}, crafts = 0, materials = 0, learning = 0, resale = 0, total = 0, reached = skill }
     local learned, listed = {}, {} -- recipes already paid for; units of each product counted at the auction house
-    local function Back(c, units) return BackOf(options, listed, c, units) end
+    local function Back(c, units) return BackOf(options, listed, c, units, demand) end
     -- What `crafts` of a recipe weigh when choosing (user, 2026-11-29: "the goal is reach max level without loosing
     -- gold", "not a money making leveling guide"): the gold that never comes back (vendor, fast auction sales or
     -- disenchanting; profit beyond your money back doesn't count) plus a quarter of what you pay up front.
@@ -319,10 +333,11 @@ function Leveling.Plan(professionIndex, skill, target, known, options, prices, s
         local moved = false
         for at = from, target - 1 do
             local chance = r[Lv.LEARN] <= at and Leveling.Chance(r, at) or 0
-            if chance <= 0 or not (any or at < Leveling.Green(r) or chance >= GREEN_CHANCE) then break end
+            local slowGreen = at >= Leveling.Green(r) and c.cast / chance > GREEN_MAX_SECONDS
+            if chance <= 0 or not (any or at < Leveling.Green(r) or (chance >= GREEN_CHANCE and not slowGreen)) then break end
             crafts = crafts + 1 / chance
             local weigh = c.kind == "auction" and 1 + CITY_PREFER or 1
-            local seg = (Purse(c, crafts) + Learning(c)) * weigh
+            local seg = (Purse(c, crafts) + Learning(c)) * weigh + crafts * c.cast * SECOND_VALUE
             local cost = best[from].cost + seg + (from > skill and change + seg * SWITCH_PCT + SWITCH_FLOOR or 0)
             local there = best[at + 1]
             if not there or cost < there.cost - 1e-6 then
@@ -381,26 +396,109 @@ local function MakerCandidate(item, ctx)
     return best and Candidate(best, ctx.known, ctx.options, ctx.prices, ctx.side, ctx.sold) or nil
 end
 
+-- What a plan buys at the auction house that you could make with this profession: { [item] = { units, each } }.
+local function Demand(plan, ctx)
+    local demand = {}
+    for _, s in ipairs(plan.steps) do
+        if not s.prerequisite then
+            for _, part in ipairs(s.candidate.parts) do
+                if part.source == "auction" and part.each and part.each > 0 and part.id ~= s.recipe[Lv.PRODUCT] then
+                    local d = demand[part.id]
+                    if d then d.units = d.units + part.count * s.crafts
+                    elseif MakerCandidate(part.id, ctx) then demand[part.id] = { units = part.count * s.crafts, each = part.each } end
+                end
+            end
+        end
+    end
+    return demand
+end
+
+-- The cheapest plan; then once more counting what the route buys at the auction house that a cheap, quick step can make
+-- on the way (Light Leather early, used by the recipes after it). The second plan stands only when it costs less.
+function Leveling.Plan(professionIndex, skill, target, known, options, prices, side, sold)
+    local plan = PlanOnce(professionIndex, skill, target, known, options, prices, side, sold)
+    local ctx = { options = options, prices = prices or {}, sold = sold, prof = professionIndex, known = known, side = side }
+    local demand = Demand(plan, ctx)
+    if next(demand) then
+        local second = PlanOnce(professionIndex, skill, target, known, options, prices, side, sold, demand)
+        if second.reached >= plan.reached and second.total < plan.total - 1e-6 then return second end
+    end
+    return plan
+end
+
 -- A material you can make yourself cheaper than the auction house sells it (a glove for a glove): the plan crafts it
 -- first, as its own step (user, 2026-12-06: "why id didnt make me craft the fine leather gloves before to use it in
 -- further steps"). The step then buys the maker's materials instead of the made item.
 local MAKE_MARGIN = 0.9 -- only when it saves at least a tenth
+-- When to make a material yourself (user, 2026-12-06: "craft until the craft is gray, green only if take less than 5 sec ...
+-- gray items if the saving is alot ... i will have more gold in return, not only savings").
+local GREEN_MAX_CAST = 5 -- seconds: a green craft slower than this is bought instead
+local GRAY_SAVE_PCT = 0.30 -- gray: crafting must cost at least this share less than buying ...
+local GRAY_SAVE_MIN = 10000 -- ... and save at least this much in total (1 gold)
+local GRAY_SURPLUS_MIN = 1000 -- gray: or the surplus sells fast and the pocket gains at least this much (10 silver)
+local DEFAULT_CAST = 3 -- seconds, when the game doesn't say (unverified)
+Leveling.GREEN_MAX_CAST, Leveling.GRAY_SAVE_PCT, Leveling.GRAY_SAVE_MIN, Leveling.GRAY_SURPLUS_MIN = GREEN_MAX_CAST, GRAY_SAVE_PCT, GRAY_SAVE_MIN, GRAY_SURPLUS_MIN
+
+-- Seconds one craft of a recipe takes, from the spell's cast time; DEFAULT_CAST (second value false = unverified) when unknown.
+function Leveling.CastTime(recipe)
+    local spell, ms = recipe[Lv.SPELL], nil
+    if C_Spell and C_Spell.GetSpellInfo then
+        local info = C_Spell.GetSpellInfo(spell)
+        ms = info and info.castTime
+    elseif GetSpellInfo then
+        ms = select(7, GetSpellInfo(spell))
+    end
+    if ms and ms > 0 then return ms / 1000, true end
+    return DEFAULT_CAST, false
+end
+
+-- Make an intermediate or buy it? Returns { craft, why, color, saving, cast, crafts, seconds, surplus }.
+-- why: skill (orange/yellow), cast (green too slow), small (saving too small), big (grey, big saving), surplus (grey, fast sale).
+function Leveling.CraftOrBuy(mc, skill, units, each, learning)
+    local r = mc.recipe
+    local count = math.max(1, r[Lv.COUNT] or 1)
+    local crafts = math.ceil(units / count)
+    local buyCost, craftCost = each * units, crafts * mc.materials + learning
+    local saving, color = buyCost - craftCost, Leveling.Color(r, skill)
+    local cast, castKnown = Leveling.CastTime(r)
+    local d = { color = color, saving = saving, cast = cast, castKnown = castKnown, crafts = crafts, seconds = crafts * cast,
+        surplus = crafts * count - units, craft = false }
+    if color == "orange" or color == "yellow" then
+        d.craft, d.why = saving >= 0, saving >= 0 and "skill" or "small"
+    elseif color == "green" then
+        if cast >= GREEN_MAX_CAST then d.why = "cast"
+        else d.craft, d.why = craftCost < buyCost * MAKE_MARGIN, craftCost < buyCost * MAKE_MARGIN and "green" or "small" end
+    elseif saving >= GRAY_SAVE_PCT * buyCost and saving >= GRAY_SAVE_MIN then
+        d.craft, d.why = true, "big"
+    elseif d.surplus > 0 and mc.ah and saving + d.surplus * mc.ah >= GRAY_SURPLUS_MIN then
+        d.craft, d.why = true, "surplus"
+    else
+        d.why = "small"
+    end
+    return d
+end
+
 local function AddPrerequisites(plan, ctx, learned)
     local steps = {}
     for _, s in ipairs(plan.steps) do
         for _, part in ipairs(s.candidate.parts) do
             local units = part.count * s.crafts
-            if part.source == "auction" and part.each and units > 0 then
+            if part.source == "auction" and part.each and units > 0 and not (s.supplied and s.supplied[part.id]) then
                 local mc = MakerCandidate(part.id, ctx)
                 if mc and mc.recipe ~= s.recipe and mc.recipe[Lv.LEARN] <= s.from then
-                    local count = math.max(1, mc.recipe[Lv.COUNT] or 1)
-                    local crafts = math.ceil(units / count)
                     local learning = learned[mc] and 0 or mc.acquire
-                    if crafts * mc.materials + learning < part.each * units * MAKE_MARGIN then
+                    local decision = Leveling.CraftOrBuy(mc, s.from, units, part.each, learning)
+                    local crafts = decision.crafts
+                    s.buy = s.buy or {}
+                    if not decision.craft then s.buy[part.id] = decision end
+                    if decision.craft then
                         learned[mc] = true
                         local pre = { candidate = mc, recipe = mc.recipe, from = s.from, to = s.from, crafts = crafts, learning = learning,
                             color = Leveling.Color(mc.recipe, s.from), chance = Leveling.Chance(mc.recipe, s.from),
-                            prerequisite = true, forStep = s, units = units, item = part.id, back = 0, atAH = 0 }
+                            prerequisite = true, forStep = s, units = units, item = part.id, back = 0, atAH = 0, decision = decision }
+                        -- Skill points this subcraft gives (user, 2026-12-06: "the points i will receive crafting it"): crafts x the
+                        -- chance of a point at the skill it starts, never past its gray point.
+                        pre.points = math.min(crafts * pre.chance, math.max(0, mc.recipe[Lv.GRAY] - s.from))
                         pre.materials = crafts * mc.materials
                         pre.cost = pre.materials + learning
                         steps[#steps + 1] = pre
@@ -473,10 +571,32 @@ function Leveling.Finish(plan, runs, ctx)
         end
         step.to, step.crafts, plan.reached = run.to, step.crafts + run.crafts, run.to
     end
+    -- What an earlier step makes and a later one uses isn't bought: the later step's materials drop by its price and the
+    -- units are not sold (user, 2026-12-06).
+    local stock = {} -- item -> { units, step } made so far and not yet used
     for _, s in ipairs(plan.steps) do
         s.crafts = math.ceil(s.crafts - 0.01)
         s.materials = s.crafts * s.candidate.materials
-        local units = s.crafts * s.recipe[Lv.COUNT]
+        for _, part in ipairs(s.candidate.parts) do
+            local have = stock[part.id]
+            if have and have.units > 0 and part.each then
+                local take = math.min(have.units, part.count * s.crafts)
+                have.units = have.units - take
+                have.step.given = (have.step.given or 0) + take
+                s.supplied = s.supplied or {}
+                s.supplied[part.id] = take
+                s.made = s.made or {}
+                s.made[part.id] = have.step
+                s.materials = s.materials - take * part.each
+            end
+        end
+        local prod = s.recipe[Lv.PRODUCT]
+        if not (stock[prod] and stock[prod].step == s) then
+            stock[prod] = { units = (stock[prod] and stock[prod].units or 0) + s.crafts * s.recipe[Lv.COUNT], step = s }
+        end
+    end
+    for _, s in ipairs(plan.steps) do
+        local units = s.crafts * s.recipe[Lv.COUNT] - (s.given or 0)
         local back, atAH = BackOf(options, listed, s.candidate, units)
         s.back, s.atAH = math.floor(back), math.floor(atAH)
         s.sell = Leveling.SellAdvice(s.recipe, prices, sold, units)
@@ -484,7 +604,12 @@ function Leveling.Finish(plan, runs, ctx)
     end
     for _, s in ipairs(plan.steps) do Leveling.Why(s, plan, ctx) end
     AddPrerequisites(plan, ctx, learned)
+    plan.seconds, plan.bonusPoints = 0, 0
     for _, s in ipairs(plan.steps) do
+        plan.bonusPoints = plan.bonusPoints + (s.points or 0)
+        s.cast = Leveling.CastTime(s.recipe)
+        s.seconds = s.crafts * s.cast
+        plan.seconds = plan.seconds + s.seconds
         s.cost = s.materials - s.back + s.learning
         plan.crafts = plan.crafts + s.crafts
         plan.materials = plan.materials + s.materials
@@ -525,7 +650,7 @@ function Leveling.PlanLocked(professionIndex, skill, target, lock, known, option
             candidates[recipe[Lv.SPELL]] = c
         end
     end
-    local plan = { steps = {}, crafts = 0, materials = 0, learning = 0, resale = 0, total = 0, reached = skill }
+    local plan = { steps = {}, crafts = 0, materials = 0, learning = 0, resale = 0, total = 0, reached = skill, broken = {} }
     local runs = {}
     for _, step in ipairs(lock.steps) do
         local from, to = math.max(step.from, skill), math.min(step.to, target)
@@ -533,14 +658,30 @@ function Leveling.PlanLocked(professionIndex, skill, target, lock, known, option
             local c = candidates[step.spell]
             if not c and not lenient then return nil end
             if c then
-                local crafts = 0
-                for at = from, to - 1 do crafts = crafts + 1 / math.max(0.05, Leveling.Chance(c.recipe, at)) end
-                runs[#runs + 1] = { c = c, from = from, to = to, crafts = crafts }
+                -- A recipe that already turned gray gives nothing: its step is over and the next one starts (user, 2026-12-06).
+                if from < c.recipe[Lv.GRAY] then
+                    local crafts = 0
+                    for at = from, to - 1 do crafts = crafts + 1 / math.max(0.05, Leveling.Chance(c.recipe, at)) end
+                    runs[#runs + 1] = { c = c, from = from, to = to, crafts = crafts }
+                end
+            else
+                for _, r in ipairs(DufforthTweaksHelperLevelRecipes or {}) do
+                    if r[Lv.SPELL] == step.spell then plan.broken[#plan.broken + 1] = r[Lv.NAME] end
+                end
             end
         end
     end
+    -- The first step starts where your skill is, so a gray step in front leaves no gap.
+    local first = runs[1]
+    if first and first.from > skill and first.c.recipe[Lv.LEARN] <= skill and skill < first.c.recipe[Lv.GRAY] then
+        first.from, first.crafts = skill, 0
+        for at = skill, first.to - 1 do first.crafts = first.crafts + 1 / math.max(0.05, Leveling.Chance(first.c.recipe, at)) end
+    end
     if lock.stoppedAt and lock.stoppedAt < target then plan.stoppedAt = lock.stoppedAt end
-    return Leveling.Finish(plan, runs, { options = options, prices = prices, sold = sold, prof = professionIndex, known = known, side = side })
+    local broken = plan.broken
+    plan = Leveling.Finish(plan, runs, { options = options, prices = prices, sold = sold, prof = professionIndex, known = known, side = side })
+    plan.broken = broken
+    return plan
 end
 
 -- Everything to buy for a plan: { {id, count, each, source}, ... }, most expensive first.
@@ -548,14 +689,15 @@ function Leveling.ShoppingList(plan)
     local totals, order = {}, {}
     for _, s in ipairs(plan.steps) do
         for _, part in ipairs(s.candidate.parts) do
-            if not (s.made and s.made[part.id]) then -- made in an earlier step: not bought
+            local made = s.made and s.made[part.id] and not (s.supplied and s.supplied[part.id])
+            if not made and part.count * s.crafts - (s.supplied and s.supplied[part.id] or 0) > 0 then -- made in an earlier step: not bought
                 local t = totals[part.id]
                 if not t then
                     t = { id = part.id, count = 0, each = part.each, source = part.source }
                     totals[part.id] = t
                     order[#order + 1] = t
                 end
-                t.count = t.count + part.count * s.crafts
+                t.count = t.count + part.count * s.crafts - (s.supplied and s.supplied[part.id] or 0)
             end
         end
     end

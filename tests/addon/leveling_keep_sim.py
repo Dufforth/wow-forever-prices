@@ -105,8 +105,9 @@ check("what was done stays: the steps before skill 20 are kept as history",
 check("a second character has its own saved plan",
       lua.eval("(function() local a = DufforthTweaksHelperDB.leveling.locks; local n = 0; for _ in pairs(a) do n = n + 1 end; return n end)()") == 1)
 
-# 2. A glove you make first, when making it is cheaper than the auction house.
-lua.execute("PRICES = { [1] = 10, [701] = 100 }; SOLD = { [702] = { 140, 400 }, [700] = { 3 } }")
+# 2. A glove you make first, when making it is cheaper than the auction house. Fine Gloves are gray at 60, so (4.38.2) only
+# with a big saving: 1g and 30% over what the step needs.
+lua.execute("PRICES = { [1] = 10, [701] = 5000 }; SOLD = { [702] = { 140, 400 }, [700] = { 3 } }")
 lua.execute("DufforthTweaksHelperDB = {}; PLAN4 = DufforthTweaksHelperLeveling.Plan(1, 60, 70, KNOWN, OPTIONS, PRICES, 'H', SOLD)")
 names = lua.eval("NAMES(PLAN4)")
 check("Fine Gloves are made in a step before Dark Gloves", "make:Fine Gloves" in names and names.index("make:Fine Gloves") < names.index("Dark Gloves"), names)
@@ -115,6 +116,8 @@ check("the shopping list buys the leather, not the finished gloves",
       lua.eval("(function() for _, t in ipairs(DufforthTweaksHelperLeveling.ShoppingList(PLAN4)) do if t.id == 701 then return false end end return true end)()"))
 check("the step's cost drops by what the made gloves replace",
       lua.eval("PLAN4.steps[2].materials") < lua.eval("PLAN4.steps[2].crafts * PLAN4.steps[2].candidate.materials"))
+lua.execute("PRICES[701] = 100; PLAN6 = DufforthTweaksHelperLeveling.Plan(1, 60, 70, KNOWN, OPTIONS, PRICES, 'H', SOLD)")
+check("a gray glove with a small saving is bought, not crafted", "make:" not in lua.eval("NAMES(PLAN6)") and lua.eval("PLAN6.steps[1].buy[701].why") == "small", lua.eval("NAMES(PLAN6)"))
 lua.execute("PRICES[701] = 15; PLAN5 = DufforthTweaksHelperLeveling.Plan(1, 60, 70, KNOWN, OPTIONS, PRICES, 'H', SOLD)")
 check("when the auction house is cheaper than making it, nothing is made first", "make:" not in lua.eval("NAMES(PLAN5)"), lua.eval("NAMES(PLAN5)"))
 

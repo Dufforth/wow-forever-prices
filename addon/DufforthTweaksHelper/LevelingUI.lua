@@ -55,11 +55,21 @@ function Leveling.BuildPanel(parent, width)
     end)
     Lv.panel.action:SetScript("OnLeave", function() GameTooltip:Hide() end)
     -- The plan is kept until you ask for a new one (user, 2026-12-06).
-    Lv.panel.replan = Lv.SmallButton(parent, L["New plan"], 72); Lv.panel.replan:SetPoint("TOPRIGHT", -4, LAY.views)
-    Lv.panel.replan:SetScript("OnClick", function() Leveling.NewPlan() end)
-    Lv.Tip(Lv.panel.replan, L["The plan is kept as you level, so what you bought stays useful. This makes a new one from your skill now, with today's prices."])
+    -- Build bracket plan / Rebuild (user, 2026-12-06): plans the whole bracket once, from today's prices, and keeps it.
+    Lv.panel.replan = Lv.SmallButton(parent, L["Build bracket plan"], 112); Lv.panel.replan:SetPoint("TOPRIGHT", -4, LAY.views)
+    Lv.panel.replan:SetScript("OnClick", function()
+        if Lv.current.ctx and Lv.current.ctx.bracket then Leveling.BuildBracket() else Leveling.NewPlan() end
+    end)
+    Lv.Tip(Lv.panel.replan, L["Plans the whole bracket (1-75, 75-150, 150-225, 225-300) once, with the auction prices seen now, and keeps it: skill-ups only move you along its steps. Best pressed at the auction house. Rebuild makes a new one from your skill. It never buys anything."])
+    Lv.panel.bracketButton = Lv.SmallButton(parent, "1-75", 56); Lv.panel.bracketButton:SetPoint("RIGHT", Lv.panel.replan, "LEFT", -4, 0)
+    Lv.panel.bracketButton:SetScript("OnClick", function()
+        local db = Lv.DB()
+        db.bracketPick = db.bracketPick == 1 and 0 or 1
+        Leveling.Refresh()
+    end)
+    Lv.Tip(Lv.panel.bracketButton, L["Which bracket the plan button builds: the one with your skill, or the next one. Click to switch."])
     Lv.panel.total = parent:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    Lv.panel.total:SetPoint("TOPRIGHT", Lv.panel.replan, "TOPLEFT", -6, -4); Lv.panel.total:SetJustifyH("RIGHT")
+    Lv.panel.total:SetPoint("TOPRIGHT", Lv.panel.bracketButton, "TOPLEFT", -6, -4); Lv.panel.total:SetJustifyH("RIGHT")
 
     Lv.panel.summary = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     Lv.panel.summary:SetPoint("TOPLEFT", 8, LAY.summary); Lv.OneLine(Lv.panel.summary, width - 16)

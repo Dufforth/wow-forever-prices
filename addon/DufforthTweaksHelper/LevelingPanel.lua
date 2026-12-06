@@ -294,6 +294,20 @@ function Lv.ShowRowTooltip(line)
     GameTooltip:Show()
 end
 
+local COLOR_WORDS = { orange = L["orange"], yellow = L["yellow"], green = L["green"], gray = L["grey"] }
+-- "buy it: grey, saves only 12s" / "craft: yellow, +skill".
+function Lv.BuyReason(id, b)
+    local name = ItemName and ItemName(id) or tostring(id)
+    if b.why == "cast" then return string.format(L["    Buy %s: green, and a craft takes %ds (limit %ds)"], name, math.floor(b.cast + 0.5), Leveling.GREEN_MAX_CAST) end
+    return string.format(L["    Buy %s: %s, saves only %s"], name, COLOR_WORDS[b.color] or b.color, Lv.Money(math.max(0, math.floor(b.saving))))
+end
+function Lv.CraftReason(dec)
+    if dec.why == "skill" then return string.format(L["    Craft: %s, +skill (%s)"], COLOR_WORDS[dec.color] or dec.color, Leveling.Duration(math.ceil(dec.seconds))) end
+    if dec.why == "big" then return string.format(L["    Craft: grey, but it saves %s"], Lv.Money(math.floor(dec.saving))) end
+    if dec.why == "surplus" then return L["    Craft: grey, but the surplus sells fast for a profit"] end
+    return string.format(L["    Craft: %s, saves %s"], COLOR_WORDS[dec.color] or dec.color, Lv.Money(math.floor(dec.saving)))
+end
+
 -- Why this recipe: cost per skill point, crafts, expected skill range, and the switch it skipped.
 function Lv.WhyTooltip(s)
     local w = s.why
@@ -302,6 +316,16 @@ function Lv.WhyTooltip(s)
     GameTooltip:AddDoubleLine(L["    Cost per skill point"], Lv.SignedMoney(math.floor(w.perPoint)), 0.8, 0.8, 0.8, 1, 1, 1)
     GameTooltip:AddLine(string.format(L["    About %d crafts for skill %d to %d (%d points, counting the chance of a point)"], w.crafts, w.from, w.to, w.points), 0.8, 0.8, 0.8, true)
     if w.ends == "gray" then GameTooltip:AddLine(L["    Used until it turns gray."], 0.8, 0.8, 0.8, true) end
+    if s.seconds and s.seconds > 0 then
+        GameTooltip:AddDoubleLine(L["    Crafting time"], Leveling.Duration(math.ceil(s.seconds)), 0.8, 0.8, 0.8, 1, 1, 1)
+    end
+    for id, b in pairs(s.buy or {}) do
+        GameTooltip:AddLine(Lv.BuyReason(id, b), 1, 0.82, 0.3, true)
+    end
+    if s.decision then GameTooltip:AddLine(Lv.CraftReason(s.decision), 0.35, 1, 0.7, true) end
+    if s.prerequisite and s.points then
+        GameTooltip:AddLine(string.format(L["    Gives about %d skill points while you make them (not taken off the steps below)."], math.floor(s.points + 0.5)), 0.35, 1, 0.7, true)
+    end
     if w.kept then
         GameTooltip:AddLine(string.format(L["    Kept: the next option (%s) saves only %s, not worth changing recipe."], w.kept.name, Lv.Money(w.kept.saving)), 0.35, 1, 0.7, true)
     end
@@ -405,7 +429,7 @@ function Lv.Draw()
         line.sub:ClearAllPoints(); line.sub:SetPoint("BOTTOMLEFT", textLeft, 4)
         local id = (row and not row.done and not row.earlierHeader) and RowItem(row) or nil
         local searchable = id ~= nil and (Lv.placeNow.auction or (Lv.placeNow.merchant and Lv.current.merchant and Lv.current.merchant[id] ~= nil)) or false
-        local craft = row and not row.done and row.craft
+        local craft = (row and not row.done and row.craft) or nil -- never false: "false ~= nil" showed a stale Craft button on done rows
         if craft then
             line.rowButton:SetText(craft.label)
             line.rowButton:SetEnabled(craft.enabled and craft.run ~= nil)
@@ -511,10 +535,11 @@ function Lv.Draw()
             if s.prerequisite then
                 line.name:SetText(string.format(L["|cff59ffb0Make first|r  %s%s|r"], COLORS[s.color], r[Lv.NAME]))
                 line.sub:SetText(string.format(L["|cffffffff%d crafts,|r used in step %d. %s"], s.crafts, s.no or 0, Lv.LearnLine(s.candidate)))
-                line.detail:SetText(L["|cff59ffb0cheaper than buying|r"])
+                line.detail:SetText(string.format(L["|cff59ffb0+%d skill|r"], math.floor((s.points or 0) + 0.5)))
             else
-                line.name:SetText(string.format(L["|cffffd100Step %d|r  |cffbbbbbb%d-%d|r  %s%s|r"], s.no or 0, s.from, s.to, COLORS[s.color], r[Lv.NAME]))
-                line.sub:SetText(LearnAt(s) .. string.format(L["|cffffffff%d crafts.|r %s"], s.crafts, Lv.LearnLine(s.candidate)))
+                line.name:SetText(string.format(L["|cffffd100Step %d|r  |cffbbbbbb%d-%d|r  %s%s|r"], s.no or 0, s.shownFrom or s.from, s.to, COLORS[s.color], r[Lv.NAME]))
+                line.sub:SetText(LearnAt(s) .. (s.shownFrom and string.format(L["|cffffffff%d crafts left|r (skill %d done). %s"], s.crafts, s.from, Lv.LearnLine(s.candidate))
+                    or string.format(L["|cffffffff%d crafts.|r %s"], s.crafts, Lv.LearnLine(s.candidate))))
                 line.detail:SetText(s.back > 0 and (Lv.Money(s.back) .. " " .. Lv.SellTag(s)) or "")
             end
             line.cost:SetText(Lv.Money(s.materials + s.learning))
