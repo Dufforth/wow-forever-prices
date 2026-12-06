@@ -109,6 +109,20 @@ local function Price(id, market, shipped)
     return prices and prices[id] or nil
 end
 
+-- Selling on the auction house is only advised for an item people buy often (user, 2026-12-06: "do not recomend to sell in
+-- the AH items that are not buyed often by ppl is a waste of money post and repost again"). The Forever sales data says
+-- how many sold in the last week; below this, the advice is the better of disenchanting and the vendor.
+local MIN_AH_SALES_PER_WEEK = 20 -- same bar as the Money tab and the Professions plan
+
+-- Units of an item sold on the auction house last week in this market (0 when the data says nothing).
+local function SoldPerWeek(id, market)
+    local rows = MarketPrices(market, DufforthTweaksHelperSold)
+    local row = rows and id and rows[id]
+    return type(row) == "table" and tonumber(row[1]) or 0
+end
+
+local function SellsOften(id, market) return SoldPerWeek(id, market) >= MIN_AH_SALES_PER_WEEK end
+
 -- Average value after the auction cut, or nil if a material has no price.
 local function ExpectedValue(outcomes, priceOf)
     local total = 0
@@ -199,9 +213,11 @@ local function TooltipLines(item, market, shipped, now, skill, opts)
     local function priceOf(id) return Price(id, market, shipped) end
     local deValue = outcomes and ExpectedValue(outcomes, priceOf)
     local ah = item.id and priceOf(item.id)
-    local ahNet = (ah and item.bindType ~= 1) and ah * (1 - AUCTION_CUT) or nil
+    local ahListed = (ah and item.bindType ~= 1) and ah * (1 - AUCTION_CUT) or nil
+    local sellsOften = ahListed and SellsOften(item.id, market)
+    local ahNet = sellsOften and ahListed or nil -- a rarely bought item is never advised for the auction house
     local vendor = item.sellPrice and item.sellPrice > 0 and item.sellPrice or nil
-    if not ahNet and not deValue then return nil end -- nothing to decide
+    if not ahListed and not deValue then return nil end -- nothing to decide
     local lacking = need ~= nil and (skill == false or (type(skill) == "number" and skill < need))
 
     -- The verdict picks among what you can do yourself; without the skill, disenchanting
@@ -226,7 +242,8 @@ local function TooltipLines(item, market, shipped, now, skill, opts)
         Line(L["  Hold Shift for details"], nil, GRAY)
         return lines, advice
     end
-    if ahNet then Line(L["  Auction house (after 5% cut)"], Money(ahNet) .. each, DETAIL) end
+    if ahNet then Line(L["  Auction house (after 5% cut)"], Money(ahNet) .. each, DETAIL)
+    elseif ahListed then Line(L["  Auction house (sells rarely, not advised)"], Money(ahListed) .. each, GRAY) end
     if vendor then Line(L["  Vendor"], Money(vendor) .. each, DETAIL) end
     if deUseful then
         if lacking then
@@ -258,6 +275,7 @@ local function ValueFor(item, market, shipped)
 end
 
 DufforthTweaksHelperDE = {
+    SellsOften = SellsOften, SoldPerWeek = SoldPerWeek, MIN_AH_SALES_PER_WEEK = MIN_AH_SALES_PER_WEEK,
     Outcomes = Outcomes, SkillNeeded = SkillNeeded, Price = Price, ExpectedValue = ExpectedValue, Advice = Advice,
     TooltipLines = TooltipLines, ValueFor = ValueFor, EnchantingSkill = EnchantingSkill, Money = Money, MaterialName = MaterialName,
     TooltipOptions = TooltipOptions, MarketPrices = MarketPrices, AUCTION_CUT = AUCTION_CUT,

@@ -77,16 +77,13 @@ print("chat:", chat[:400])
 lua.execute("DufforthTweaksHelperLeveling.Refresh()")
 texts = lua.eval('(function() local o = {} for _, f in ipairs(ALL) do local t = rawget(f, "text"); if t and (string.find(t, "/ 150", 1, true) or string.find(t, "To 150", 1, true) or string.find(t, "error", 1, true) or string.find(t, "crafts", 1, true)) then o[#o+1] = t end end return table.concat(o, " || ") end)()')
 print("leveling tab:", texts[:500])
-# Grind tab: asks the spec first (Forever doesn't give talents), then lists spots; hover and click work.
+# The Grind tab is gone (2026-12-06, user: not used): "/dth grind" just opens the window, and no tab is called Grind, Mining or Money.
 grind_ok = True
 try:
-    lua.execute('DufforthTweaksHelperMenu_Toggle("grind"); DufforthTweaksHelperGrind.Refresh()')
-    asking = lua.eval('(function() for _, f in ipairs(ALL) do local t = rawget(f, "text"); if t and string.find(t, "Which spec", 1, true) then return true end end return false end)()')
-    lua.execute('DufforthTweaksHelperGrind.ChooseSpec("arms")')
-    rows = lua.eval('(function() local n = 0 for _, f in ipairs(ALL) do local t = rawget(f, "text"); if t and string.find(t, "xp/h", 1, true) then n = n + 1 end end return n end)()')
-    lua.execute('local p = DufforthTweaksHelperGrind.Player(); local list = DufforthTweaksHelperGrind.List(DufforthTweaksHelperGrindSpots, p, DufforthTweaksHelperGrindItems, {}, "xp"); DufforthTweaksHelperGrind.Tooltip(UIParent, list[1]); DufforthTweaksHelperGrind.PinSpot(list[1])')
-    print("grind tab: asked spec", asking, "rows", rows)
-    grind_ok = asking is True and rows > 3
+    lua.execute('DufforthTweaksHelperMenu_Toggle("grind")')
+    names = lua.eval('(function() local o = {} for _, f in ipairs(ALL) do if rawget(f, "isTab") then o[#o + 1] = tostring(rawget(f, "text")) end end return table.concat(o, ",") end)()')
+    print("tabs:", names)
+    grind_ok = not any(n in names for n in ("Grind", "Mining", "Money"))
 except Exception as e:
     grind_ok = False
     print("GRIND ERROR", str(e)[:300])
@@ -114,7 +111,7 @@ try:
         code = addon_file(f)
         lua2.eval("function(src, name, ns) local fn, err = loadstring(src, name); if not fn then error(err) end; fn('DufforthTweaksHelper', ns) end")(code, f, ns2)
     lua2.execute('DufforthTweaksHelperMenu_Toggle("druid")')
-    header = lua2.eval('(function() for _, f in ipairs(ALL) do if rawget(f, "text") == "One button for your druid" then return true end end return false end)()')
+    header = lua2.eval('(function() for _, f in ipairs(ALL) do if rawget(f, "text") == "One button for every class" then return true end end return false end)()')
     view = lua2.eval("DufforthTweaksHelperDB.classView")
     print("druid class tab: macro view", view, "header", header)
     druid_ok = header is True and view == "macro"
@@ -133,7 +130,7 @@ try:
         code = addon_file(f)
         lua3.eval("function(src, name, ns) local fn, err = loadstring(src, name); if not fn then error(err) end; fn('DufforthTweaksHelper', ns) end")(code, f, ns3)
     lua3.execute('DufforthTweaksHelperMenu_Toggle("paladin")')
-    header = lua3.eval('(function() for _, f in ipairs(ALL) do if rawget(f, "text") == "One button for your paladin" then return true end end return false end)()')
+    header = lua3.eval('(function() for _, f in ipairs(ALL) do if rawget(f, "text") == "One button for every class" then return true end end return false end)()')
     view = lua3.eval("DufforthTweaksHelperDB.classView")
     print("paladin class tab: macro view", view, "header", header)
     paladin_ok = header is True and view == "macro"
@@ -152,7 +149,7 @@ try:
         code = addon_file(f)
         lua4.eval("function(src, name, ns) local fn, err = loadstring(src, name); if not fn then error(err) end; fn('DufforthTweaksHelper', ns) end")(code, f, ns4)
     lua4.execute('DufforthTweaksHelperMenu_Toggle("shaman")')
-    header = lua4.eval('(function() for _, f in ipairs(ALL) do if rawget(f, "text") == "One button for your shaman" then return true end end return false end)()')
+    header = lua4.eval('(function() for _, f in ipairs(ALL) do if rawget(f, "text") == "One button for every class" then return true end end return false end)()')
     view = lua4.eval("DufforthTweaksHelperDB.classView")
     print("shaman class tab: macro view", view, "header", header)
     shaman_ok = header is True and view == "macro"
@@ -171,7 +168,7 @@ try:
         code = addon_file(f)
         lua3.eval("function(src, name, ns) local fn, err = loadstring(src, name); if not fn then error(err) end; fn('DufforthTweaksHelper', ns) end")(code, f, ns3)
     lua3.execute('DufforthTweaksHelperDB.classView = "macro"; DufforthTweaksHelperMenu_Toggle("class")')
-    header = lua3.eval('(function() for _, f in ipairs(ALL) do if rawget(f, "text") == "One button for your hunter" then return true end end return false end)()')
+    header = lua3.eval('(function() for _, f in ipairs(ALL) do if rawget(f, "text") == "One button for every class" then return true end end return false end)()')
     built = lua3.eval('(function() local s = DufforthTweaksHelperHunter.state; return s.lines and table.concat(s.lines, "\\n") or "" end)()')
     print("hunter class tab: header", header, "macro lines", built.count("\n") + 1 if built else 0)
     hunter_ok = header is True and "/cast !Auto Shot" in built

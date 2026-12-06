@@ -13,17 +13,9 @@ local function HasEnchanting()
     return professions.Enchanting ~= nil
 end
 
--- Craft to disenchant for any character that crafts gear, Enchanting or not: it can send the
--- gear to a disenchanting alt (user, 2026-11-16). When professions can't be read, it stays.
-local GEAR_CRAFTS = { "Blacksmithing", "Leatherworking", "Tailoring", "Engineering", "Enchanting" }
-local function CraftsGear()
-    local professions = DufforthTweaksHelper.Professions and DufforthTweaksHelper.Professions()
-    if professions == nil then return true end
-    for _, name in ipairs(GEAR_CRAFTS) do
-        if professions[name] then return true end
-    end
-    return false
-end
+-- Craft to disenchant is for every character (2026-12-06, Disenchant tab session): its list uses all saved alts'
+-- professions, so even a character with no gear profession can read it.
+local function CraftsGear() return true end
 
 local function KeepCount()
     local count = 0

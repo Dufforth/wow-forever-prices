@@ -40,24 +40,32 @@ local function Options()
 end
 
 -- Why an item shouldn't be disenchanted, and whether that's final.
--- Returns nil (fine), or reason and hard (true: it can't be ticked at all).
+-- Returns nil (fine), or reason and hard (true: it can't be ticked at all); ClassifyWithCode adds a code for
+-- the short verdict ("noskill", "ah", "vendor" or "skip").
 -- item: { id, quality, level, bindType, sellPrice, bound, locked, inSet, ahPrice }
-local function Classify(item, o, skill, value, need)
-    if not need then return L["can't be disenchanted"], true end
-    if item.locked then return L["in use"], true end
-    if skill == false then return L["you don't have Enchanting"], true end
-    if skill and skill < need then return L["needs Enchanting "] .. need, true end
-    if o.keep[item.id] then return L["on your keep list"] end
-    if item.bound == nil then return L["can't tell if it's bound"] end
-    if item.bound then return "soulbound" end
-    if item.bindType ~= BIND_ON_EQUIP then return L["not Bind on Equip"] end
-    if item.quality > o.maxQuality then return L["above your quality limit"] end
-    if o.maxLevel > 0 and (item.level or 0) > o.maxLevel then return L["above your item level limit"] end
-    if item.inSet then return L["in an equipment set"] end
-    if o.skipWorthMore and value and item.ahPrice and item.ahPrice * (1 - AUCTION_CUT) > value then
-        return L["sells for more on the auction house"]
+local function ClassifyWithCode(item, o, skill, value, need)
+    if not need then return L["can't be disenchanted"], true, "skip" end
+    if item.locked then return L["in use"], true, "skip" end
+    if skill == false then return L["you don't have Enchanting"], true, "noskill" end
+    if skill and skill < need then return L["needs Enchanting "] .. need, true, "noskill" end
+    if o.keep[item.id] then return L["on your keep list"], nil, "skip" end
+    if item.bound == nil then return L["can't tell if it's bound"], nil, "skip" end
+    if item.bound then return "soulbound", nil, "skip" end
+    if item.bindType ~= BIND_ON_EQUIP then return L["not Bind on Equip"], nil, "skip" end
+    if item.quality > o.maxQuality then return L["above your quality limit"], nil, "skip" end
+    if o.maxLevel > 0 and (item.level or 0) > o.maxLevel then return L["above your item level limit"], nil, "skip" end
+    if item.inSet then return L["in an equipment set"], nil, "skip" end
+    -- The auction house only beats disenchanting for an item that sells (item.ahSells: enough sales last week).
+    if o.skipWorthMore and value and item.ahSells and item.ahPrice and item.ahPrice * (1 - AUCTION_CUT) > value then
+        return L["sells for more on the auction house"], nil, "ah"
     end
-    if o.skipVendor and value and item.sellPrice and item.sellPrice > value then return L["a vendor pays more"] end
+    if o.skipVendor and value and item.sellPrice and item.sellPrice > value then return L["a vendor pays more"], nil, "vendor" end
+end
+
+local function Classify(item, o, skill, value, need)
+    local reason, hard = ClassifyWithCode(item, o, skill, value, need)
+    if reason == nil then return end
+    return reason, hard
 end
 
 -- ---- Reading your bags ----
@@ -80,6 +88,19 @@ local function InSet(bag, slot)
         return C_Container.GetContainerItemEquipmentSetInfo(bag, slot) == true
     end
     return false
+end
+
+-- Ids of what you wear: a bag item with the same id is never offered (user, 2026-12-06: "we should never recomend DE
+-- equiped items"). The list reads the bags only; this also keeps a spare copy of a worn item out.
+local function EquippedIds()
+    local ids = {}
+    if GetInventoryItemID then
+        for slot = 1, 19 do
+            local ok, id = pcall(GetInventoryItemID, "player", slot)
+            if ok and type(id) == "number" then ids[id] = true end
+        end
+    end
+    return ids
 end
 
 local function ReadSlot(bag, slot)
@@ -115,15 +136,18 @@ local function Rows()
     local o = Options()
     local market = DufforthTweaksHelper and DufforthTweaksHelper.MarketName and DufforthTweaksHelper.MarketName() or ""
     local skill = DufforthTweaksHelperDE.EnchantingSkill()
-    local rows = {}
+    local rows, worn = {}, EquippedIds()
     for _, bag in ipairs(BAGS) do
         for slot = 1, NumSlots(bag) do
             local item = ReadSlot(bag, slot)
+            -- Never an item you wear, or one in an equipment set.
+            if item and (worn[item.id] or item.inSet) then item = nil end
             if item and DufforthTweaksHelperDE.Outcomes(item) then
+                item.ahSells = DufforthTweaksHelperDE.SellsOften(item.id, market)
                 item.ahPrice = DufforthTweaksHelperDE.Price(item.id, market, DufforthTweaksHelperPrices)
                 item.value = DufforthTweaksHelperDE.ValueFor(item, market, DufforthTweaksHelperPrices)
-                local reason, hard = Classify(item, o, skill, item.value, DufforthTweaksHelperDE.SkillNeeded(item))
-                rows[#rows + 1] = { item = item, reason = reason, hard = hard }
+                local reason, hard, code = ClassifyWithCode(item, o, skill, item.value, DufforthTweaksHelperDE.SkillNeeded(item))
+                rows[#rows + 1] = { item = item, reason = reason, hard = hard, code = code, need = DufforthTweaksHelperDE.SkillNeeded(item) }
             end
         end
     end
@@ -254,7 +278,48 @@ local function Flat(text, width, height, onClick, tip)
     return b
 end
 
+-- The short verdict of a row, colour-coded so it never needs room: { word, colour code }.
+local VERDICT = {
+    de = { L["DE"], "|cffa335ee" }, vendor = { L["Vendor"], "|cffcccccc" }, ah = { L["AH"], "|cff40ff40" },
+    noskill = { L["No enchanter"], "|cffff8000" }, skip = { L["Skip"], "|cff999999" },
+}
+local function VerdictOf(row)
+    return VERDICT[row.reason and row.code or "de"] or VERDICT.skip
+end
+DufforthTweaksHelperAutoDE.VerdictOf = VerdictOf
+
+-- Characters (from the Crafting tab's saved list) whose Enchanting reaches `need`: "name, name" in class colours, or nil.
+local function EnchantersFor(need)
+    local C = DufforthTweaksHelperCrafting
+    if not (C and C.Characters and need) then return nil end
+    local ok, chars = pcall(C.Characters)
+    if not ok then return nil end
+    local names = {}
+    for _, c in ipairs(chars) do
+        local rank = c.professions and c.professions.Enchanting
+        if not c.me and type(rank) == "number" and rank >= need then names[#names + 1] = C.ClassHex(c["class"]) .. c.name .. "|r" end
+    end
+    return #names > 0 and table.concat(names, ", ") or nil
+end
+
+-- The sentence behind the verdict word, for the row's hover.
+local function VerdictDetail(row)
+    if row.code == "noskill" then
+        local who = EnchantersFor(row.need)
+        local text = (row.reason or "") .. ". "
+        return text .. (who and (L["Your enchanter: "] .. who) or L["No saved character can disenchant it."])
+    end
+    return row.reason
+end
+DufforthTweaksHelperAutoDE.VerdictDetail = VerdictDetail
+
+local function TextWidth(fs)
+    local ok, w = pcall(function() return fs:GetUnboundedStringWidth() end)
+    return ok and tonumber(w) or 0
+end
+
 local function DrawRows()
+    local wide = 40
     for i, line in ipairs(rowFrames) do
         local row = rows[i + offset]
         line:SetShown(row ~= nil)
@@ -265,8 +330,15 @@ local function DrawRows()
             line.check:SetChecked(IsSelected(row))
             line.check:SetEnabled(not row.hard)
             local value = row.item.value and DufforthTweaksHelperDE.Money(row.item.value) or L["no price"]
-            line.detail:SetText(row.reason and ("|cff999999" .. row.reason .. "|r") or value)
+            local verdict = VerdictOf(row)
+            line.detail:SetText(verdict[2] .. verdict[1] .. "|r" .. (row.reason and "" or ("  " .. value)))
+            wide = math.max(wide, TextWidth(line.detail))
         end
+    end
+    -- The verdict column takes its measured width; the name gets the rest.
+    for _, line in ipairs(rowFrames) do
+        line.detail:SetWidth(wide + 4)
+        line.name:SetWidth(math.max(60, WIDTH - 24 - 22 - 26 - 8 - wide - 4))
     end
     frame.scrollUp:SetEnabled(offset > 0)
     frame.scrollDown:SetEnabled(offset + VISIBLE_ROWS < #rows)
@@ -352,6 +424,8 @@ local function BuildRow(index)
         if not self.row then return end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         if GameTooltip.SetBagItem then GameTooltip:SetBagItem(self.row.item.bag, self.row.item.bagSlot) end
+        local detail = VerdictDetail(self.row)
+        if detail then GameTooltip:AddLine(detail, 1, 0.82, 0, true) end
         local keep = Options().keep[self.row.item.id]
         GameTooltip:AddLine(keep and L["On your keep list. Right-click: stop keeping"] or L["Right-click: always keep / stop keeping"], 0.7, 0.7, 0.7)
         GameTooltip:Show()

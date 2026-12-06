@@ -10,6 +10,7 @@ local L = DufforthTweaksHelperL or setmetatable({}, { __index = function(_, k) r
 DufforthTweaksHelperHunter = DufforthTweaksHelperHunter or {}
 local H = DufforthTweaksHelperHunter
 local W = DufforthTweaksHelperWarrior
+local OB = DufforthTweaksHelperOneButton
 
 H.FIGHTS_KEPT, H.MAX_TRIES, H.MAX_CASTS, H.MAX_AUTOS = 300, 500, 400, 200
 H.HAWK = "Summon Hawk"
@@ -264,8 +265,8 @@ end
 -- Two hawks at most, each 18 s, also across chained pulls: between fights the addon plans the next
 -- pull's order from the hawks still out (H.PlanSteps) and rewrites the macro (out of combat only).
 
-H.MACRO_NAME, H.MACRO_LIMIT = "DTH Hunter", 255
-local MACRO_ICON = "INV_MISC_QUESTIONMARK"
+-- The hunter's rules for the One-button helper (OneButton.lua): the shared DTH Button macro and the one icon.
+H.MACRO_NAME, H.MACRO_LIMIT = OB.MACRO_NAME, OB.MACRO_LIMIT
 H.DROP_FIRST = { "Mongoose Bite", "#showtooltip" } -- without #showtooltip the button shows a question mark
 H.SHARED_CD, H.GCD = 6, 1.5
 
@@ -350,8 +351,7 @@ H.state = { status = L["Not built yet."] }
 function H.Update()
     local state = H.state
     if not H.IsHunter() then state.status = L["Only for hunters."]; return false end
-    local o = DB()
-    if o.enabled == false then state.status = L["Off."]; return false end
+    if not OB.On() then state.status = L["Off."]; return false end
     if InCombatLockdown and InCombatLockdown() then state.pending = true; return false end
     state.pending = false
     local known = (W and W.KnownSpells and W.KnownSpells()) or {}
@@ -364,14 +364,7 @@ function H.Update()
     local body = table.concat(lines, "\n")
     state.lines, state.known = lines, known
     if body == state.body then return false end -- unchanged: don't reset the sequences
-    local index = GetMacroIndexByName and GetMacroIndexByName(H.MACRO_NAME)
-    local ok, err
-    if index and index > 0 then
-        ok, err = pcall(EditMacro, index, H.MACRO_NAME, MACRO_ICON, body)
-    else
-        ok, err = pcall(CreateMacro, H.MACRO_NAME, MACRO_ICON, body, true)
-        if ok and (not err or err == 0) then ok, err = false, L["no free character macro slot"] end
-    end
+    local ok, err = OB.SaveMacro(H.MACRO_NAME, body)
     if not ok then
         state.status = L["|cffff5555Couldn't save the macro: "] .. tostring(err) .. "|r"
         return false
@@ -407,11 +400,7 @@ function H.SafeUpdate()
     return ok and result
 end
 
-function H.PickUp()
-    if InCombatLockdown and InCombatLockdown() then return end
-    H.SafeUpdate()
-    if PickupMacro then PickupMacro(H.MACRO_NAME) end
-end
+function H.PickUp() OB.PickUp() end
 
 -- ---- The spell the next press casts, drawn on the DTH Hunter button ----
 -- The game's own macro icon shows the first matching spell (or a fixed one with "#showtooltip X"), not
@@ -441,14 +430,6 @@ function H.Facts()
     return { known = H.state.known or {}, stance = 0,
         inCombat = UnitAffectingCombat and UnitAffectingCombat("player") and true or false,
         inGroup = (IsInGroup and IsInGroup()) and true or false }
-end
-
-local function SpellIcon(name)
-    if C_Spell and C_Spell.GetSpellTexture then
-        local ok, texture = pcall(C_Spell.GetSpellTexture, name)
-        if ok and texture then return texture end
-    end
-    return GetSpellTexture and GetSpellTexture(name)
 end
 
 local function InRange(name)
@@ -488,55 +469,26 @@ function H.FollowTry(kind, name)
     W.SequencePressed(lines, facts, now)
 end
 
-local overlays = {}
-H.overlays = overlays
+-- ---- The hunter's rules for the one icon and the picture on the button (OneButton.lua draws them) ----
 
-function H.RefreshButtons()
-    if not (GetActionInfo and W.AllBarButtons) then return end
-    local index = GetMacroIndexByName and GetMacroIndexByName(H.MACRO_NAME) or 0
-    for _, overlay in pairs(overlays) do overlay.active = false end
-    if index and index > 0 then
-        for _, button in ipairs(W.AllBarButtons()) do
-            local slot = button and W.ButtonSlot(button)
-            if slot then
-                local kind, id = GetActionInfo(slot)
-                local name = GetActionText and GetActionText(slot)
-                if kind == "macro" and (id == index or name == H.MACRO_NAME) then
-                    local overlay = overlays[button]
-                    if not overlay and not (InCombatLockdown and InCombatLockdown()) then
-                        overlay = CreateFrame("Frame", nil, button)
-                        overlay:SetAllPoints(button)
-                        overlay:SetFrameLevel((button:GetFrameLevel() or 1) + 2)
-                        overlay:EnableMouse(false)
-                        overlay.icon = overlay:CreateTexture(nil, "OVERLAY")
-                        overlay.icon:SetPoint("TOPLEFT", 2, -2)
-                        overlay.icon:SetPoint("BOTTOMRIGHT", -2, 2)
-                        overlays[button] = overlay
-                    end
-                    if overlay then overlay.active = true end
-                end
-            end
-        end
-    end
-    H.UpdateButtons()
-end
+H.RefreshButtons = function() OB.RefreshButtons() end
 
-function H.UpdateButtons()
-    if not H.IsHunter() then return end
-    local on = DB().buttonIcon ~= false
-    local spell, ready
-    if on and next(overlays) then spell, ready = H.Pick(H.Facts()) end
+function H.IconPick()
+    local spell, ready, note = H.Pick(H.Facts())
     H.currentPick = spell
-    local texture = spell and SpellIcon(spell)
-    for _, overlay in pairs(overlays) do
-        local show = overlay.active and on and texture ~= nil or false
-        overlay:SetShown(show)
-        if show then
-            overlay.icon:SetTexture(texture)
-            overlay.icon:SetDesaturated(not ready)
-        end
-    end
+    return spell, ready, note
 end
+
+OB.Register("HUNTER", {
+    state = H.state, update = H.SafeUpdate,
+    rebuild = function() H.state.body = nil; return H.SafeUpdate() end,
+    pick = H.IconPick,
+    help = L["|cffffd100How to use it:|r 1. Click |cffffd100Put it on my cursor|r. 2. Drop it on your action bar. 3. Press it about twice a second in fights; no other keys needed. After every fight the addon rewrites it for the spells you know."],
+    preview = function()
+        local lines = H.state.lines
+        return lines and (L["The macro. Pet attacks first, a hawk on the first press, Hunter's Mark while the hawk cooldown runs, then the second hawk. Cast Arcane Shot on its own key. Between pulls the addon plans the order from the hawks still out, so there's never a third hawk. Raptor Strike, Auto Shot and Mongoose Bite on every press:\n"] .. table.concat(lines, "\n")) or ""
+    end,
+})
 
 function H.FightCount() return #DB().fights end
 function H.ClearLog() local o = DB(); o.fights = {}; o.macros = {} end
@@ -594,10 +546,8 @@ if CreateFrame then
         pcall(frame.RegisterEvent, frame, name)
     end
     frame:SetScript("OnEvent", Guard("events", H.OnEvent))
-    local elapsed, picture = 0, 0
+    local elapsed = 0
     frame:SetScript("OnUpdate", Guard("tick", function(_, dt)
-        picture = picture + (dt or 0)
-        if picture >= 0.1 then picture = 0; H.UpdateButtons() end -- the next spell on the button
         if not fight then return end
         elapsed = elapsed + (dt or 0)
         if elapsed >= 0.2 then elapsed = 0; H.Tick() end

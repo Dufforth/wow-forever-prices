@@ -277,7 +277,16 @@ end
 -- What is drawn on the maps, chosen in the Menu and kept per character (user, 2026-11-28: "i want to have the option to
 -- hide all the numbers or steps in the map"). Defaults as RestedXP: numbers on both maps, no lines joining the points
 -- (RestedXP draws lines only for a guide's .line / .loop paths, which the data here doesn't carry).
+-- The "Leveling guide" switch (Settings > Features): off hides every piece of the guide and stops its updates.
+function UI.GuideOn()
+    local S = DufforthTweaksHelperSettings
+    return not (S and S.On and not S.On("guideBox"))
+end
+
 function UI.MapOption(key)
+    local S = DufforthTweaksHelperSettings
+    if not UI.GuideOn() then return false end -- the guide is off: its pins and lines go with it
+    if S and not S.On("mapPins") then return false end -- Settings: no pins or lines at all (2026-12-06)
     local value = UI.CharData()[key]
     if value == nil then
         if Gu.DB().mapLines == false then return false end -- the old single switch, turned off

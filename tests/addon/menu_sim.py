@@ -116,7 +116,7 @@ lua.execute(MOCK)
 rawget_w = None
 lua.execute("GetRealmName = function() return 'Realm 4' end; UnitFactionGroup = function() return 'Horde' end")
 lua.execute("UnitClass = function() return 'Warrior', 'WARRIOR' end; UnitLevel = function() return 30 end")
-for name in expand(("Core.lua", "Disenchant.lua", "AutoDisenchant.lua", "Crafting.lua", "Leveling.lua", "Warrior.lua", "ConsumablesData.lua", "Consumables.lua", "GearData.lua", "Gear.lua", "LevelLog.lua", "Rested.lua", "Cooldowns.lua", "MenuKit.lua", "MenuDisenchant.lua", "MenuMacros.lua", "MenuClass.lua", "MenuMinimap.lua", "Menu.lua")):
+for name in expand(("Core.lua", "Settings.lua", "Disenchant.lua", "AutoDisenchant.lua", "Crafting.lua", "Leveling.lua", "Warrior.lua", "ConsumablesData.lua", "Consumables.lua", "GearData.lua", "Gear.lua", "LevelLog.lua", "Rested.lua", "Cooldowns.lua", "MenuKit.lua", "MenuDisenchant.lua", "MenuMacros.lua", "MenuClass.lua", "MenuSettings.lua", "MenuMinimap.lua", "Menu.lua")):
     lua.execute(source(name))
 g = lua.globals()
 rawget_w = lua.eval("function(f) return rawget(f, 'width') end")
@@ -145,7 +145,8 @@ check("soulbound starts unticked", classify(bound=True) == ("soulbound", None))
 check("Bind on Pickup starts unticked", classify(bindType=1)[0] == "not Bind on Equip")
 check("blues start unticked by default", classify(quality=3)[0] == "above your quality limit")
 check("equipment sets start unticked", classify(inSet=True)[0] == "in an equipment set")
-check("worth more on the AH starts unticked", classify(ahPrice=10000)[0] == "sells for more on the auction house")
+check("worth more on the AH starts unticked (when it sells)", classify(ahPrice=10000, ahSells=True)[0] == "sells for more on the auction house")
+check("worth more on the AH but barely sells: no AH reason", classify(ahPrice=10000) is None)
 check("vendor pays more starts unticked", classify(sellPrice=6000)[0] == "a vendor pays more")
 check("locked items can't be ticked", classify(locked=True) == ("in use", True))
 check("low skill can't be ticked", classify(skill=40) == ("needs Enchanting 50", True))
@@ -159,8 +160,9 @@ opts.maxLevel = 0
 
 rows = AUTO.Rows()
 names = [rows[i].item.name for i in range(1, len(rows) + 1)]
-check("every disenchantable item is listed, cloth is not", names == ["Green Helm", "Blue Sword", "Soulbound Gloves", "Green Boots"])
-check("only the safe one starts ticked", [bool(AUTO.IsSelected(rows[i])) for i in range(1, len(rows) + 1)] == [True, False, False, False])
+check("every disenchantable item is listed, cloth is not", names == ["Green Helm", "Blue Sword", "Soulbound Gloves"])
+check("an item in an equipment set is not listed at all (user, 2026-12-06)", "Green Boots" not in names)
+check("only the safe one starts ticked", [bool(AUTO.IsSelected(rows[i])) for i in range(1, len(rows) + 1)] == [True, False, False])
 
 AUTO.Toggle()
 frame, button = g.DufforthTweaksHelperDEFrame, g.DufforthTweaksHelperDEButton
@@ -169,7 +171,7 @@ check("the button disenchants the helm in bag 0 slot 1",
 check("the button counts ticked items", button.text == "Disenchant next (1)")
 lines = lua.eval("function() local out = {} for i = 1, #ALL do local f = ALL[i]; if f.kind == 'CheckButton' and f.point and rawget(f, 'point') then out[#out+1] = f end end return out end")()
 checks = [lines[i] for i in range(1, len(lines) + 1)]
-check("rows show the reason for unticked items", "|cff999999above your quality limit|r" in [str(f.text) for f in g.ALL.values() if f.kind == "FontString"])
+check("rows show a short coloured verdict for unticked items", "|cff999999Skip|r" in [str(f.text) for f in g.ALL.values() if f.kind == "FontString"])
 sword_box = checks[1]
 sword_box.checked = True
 sword_box.scripts.OnClick(sword_box)
@@ -181,11 +183,11 @@ check("unticking the helm moves the button to the sword", button.attributes["tar
 AUTO.SetAll(False)
 check("untick all leaves nothing to cast", button.attributes["type"] is None and button.enabled is False)
 AUTO.SetAll(True)
-check("tick all selects every allowed item", button.text == "Disenchant next (4)")
+check("tick all selects every allowed item", button.text == "Disenchant next (3)")
 status = str(frame.status.text)
-check("status: ticked count, materials value and time", "4 of 4 ticked: about" in status and "of materials, about" in status and "\u00b7" not in status)
+check("status: ticked count, materials value and time", "3 of 3 ticked: about" in status and "of materials, about" in status and "\u00b7" not in status)
 S = AUTO.Summary(AUTO.Rows(), AUTO.IsSelected, 4.5, "x", lua.table_from({}))
-check("totals: time is the ticked count times the seconds each", S.count == 4 and S.seconds == 18)
+check("totals: time is the ticked count times the seconds each", S.count == 3 and S.seconds == 13.5)
 mats = [S.mats[i] for i in range(1, len(S.mats) + 1)]
 check("totals: expected materials add up per material", len(mats) > 0 and all(m.amount > 0 for m in mats))
 check("totals: no price means no value, not zero", all(m.value is None for m in mats))
@@ -232,12 +234,13 @@ check("the minimap tooltip says left-click opens the window", "Left-click: open 
 check("the minimap tooltip says where the minimized guide is", "round guide icon" in tip, tip)
 lua.execute("DufforthTweaksHelperGuideUI = nil; DufforthTweaksHelperDB.guide = nil")
 def tabs():
-    return [f.text for f in g.ALL.values() if f.kind == "Button" and rawget_tab(f) and f.shown]
+    shown = [f for f in g.ALL.values() if f.kind == "Button" and rawget_tab(f) and f.shown]
+    return [f.text for f in sorted(shown, key=lambda f: f.point[4])]  # left to right, as drawn
 rawget_tab = lua.eval("function(f) return rawget(f, 'isTab') end")
 check("redesign: flat dark window like the guide, not the game's dialog frame (user)",
       menu.template == "BackdropTemplate" and menu.backdrop is not None)
-check("redesign: tabs Disenchant, Professions, Zone, Grind, Money and your class; no Gather or Crafting tab (user)",
-      tabs() == ["Disenchant", "Professions", "Zone", "Grind", "Money", "Alts", "Warrior"], tabs())
+check("tabs, left to right: Alts, your class, Professions, then the rest, Settings last; no Grind, Mining, Money, Gather or Crafting tab (user, 2026-12-06)",
+      tabs() == ["Alts", "Warrior", "Professions", "Disenchant", "Zone", "Settings"], tabs())
 check("rename: no tab called Leveling, it plans professions (user: 'this is not leveling is profesion leveling')",
       "Leveling" not in tabs(), tabs())
 g.DufforthTweaksHelperMenu_Toggle("leveling")
@@ -267,9 +270,9 @@ check("/dufforth crafting opens the Disenchant tab on crafting (merged, user)",
       g.DufforthTweaksHelperDB.menuTab == "Disenchant" and g.DufforthTweaksHelperDB.deView == "craft" and menu.shown)
 g.DufforthTweaksHelperMenu_Toggle("disenchant")
 check("/dufforth disenchant opens the Disenchant tab on its settings", g.DufforthTweaksHelperDB.deView == "settings")
-views = [f.text for f in g.ALL.values() if f.kind == "Button" and f.text in ("Settings", "Craft to disenchant")]
+views = [f.text for f in g.ALL.values() if f.kind == "Button" and not rawget_tab(f) and f.text in ("Settings", "Craft to disenchant")]
 check("Disenchant tab: buttons for its two views", sorted(views) == ["Craft to disenchant", "Settings"], views)
-order = [f.text for f in g.ALL.values() if f.kind == "Button" and f.text in ("Settings", "Craft to disenchant")]
+order = [f.text for f in g.ALL.values() if f.kind == "Button" and not rawget_tab(f) and f.text in ("Settings", "Craft to disenchant")]
 check("Disenchant tab: Craft to disenchant comes before Settings (user, 2026-11-15)", order == ["Craft to disenchant", "Settings"], order)
 g.DufforthTweaksHelperMenu_Toggle("warrior")
 check("/dufforth warrior opens your class's tab on the macro", g.DufforthTweaksHelperDB.menuTab == "Class" and g.DufforthTweaksHelperDB.classView == "macro")
@@ -278,14 +281,14 @@ g.DufforthTweaksHelperMenu_Toggle("consumables")
 check("/dufforth consumables opens the consumables view", g.DufforthTweaksHelperDB.menuTab == "Class" and g.DufforthTweaksHelperDB.classView == "consumables")
 check("the consumables view names your class and level", any(isinstance(f.text, str) and "Consumables for your Warrior, level 30" in f.text for f in g.ALL.values()))
 switch = [f for f in g.ALL.values() if f.kind == "Button" and f.text == "Macro"]
-check("each other view has a Macro button back", len(switch) == 3)
+check("each other view has a Macro button back (Consumables and Gear; Pets and Log left the class tab)", len(switch) == 2)
 switch[0].scripts.OnClick(switch[0])
 check("clicking Macro shows the macro again", g.DufforthTweaksHelperDB.classView == "macro")
 g.DufforthTweaksHelperMenu_Toggle("gear")
 check("/dufforth gear opens the Gear view", g.DufforthTweaksHelperDB.menuTab == "Class" and g.DufforthTweaksHelperDB.classView == "gear")
-check("the Gear view has its buttons to Consumables and Macro", len([f for f in g.ALL.values() if f.kind == "Button" and f.text == "Gear"]) == 3)
+check("the Gear view has its buttons to Consumables and Macro", len([f for f in g.ALL.values() if f.kind == "Button" and f.text == "Gear"]) == 2)
 g.DufforthTweaksHelperMenu_Toggle("levellog")
-check("/dufforth levellog opens the Leveling log view", g.DufforthTweaksHelperDB.menuTab == "Class" and g.DufforthTweaksHelperDB.classView == "log")
+check("/dufforth levellog opens Settings on its Logs view (the log moved there, 2026-12-06)", g.DufforthTweaksHelperDB.menuTab == "Settings" and g.DufforthTweaksHelperDB.settingsView == "logs")
 texts = [f.text for f in g.ALL.values() if isinstance(f.text, str)]
 check("the Leveling log view has its switch", any("Log my leveling" in t for t in texts))
 check("the Leveling log view says what it kept and how to read it", any("of 5000 events kept" in t for t in texts) and any("analyze_leveling_log.py" in t for t in texts))
@@ -353,13 +356,14 @@ for f in g.ALL.values():
 check("sections: items under a title are indented with a guide line", child is not None)
 # No Enchanting: the Disenchant tab shows only its Settings, for the tooltip advice (user, 2026-11-15: "Yes, settings only").
 def first_with_text(text):
-    return [f for f in g.ALL.values() if f.text == text and f.kind == "Button"][0]
+    return [f for f in g.ALL.values() if f.text == text and f.kind == "Button" and not rawget_tab(f)][0]  # not the tab of the same name
 lua.execute("GetProfessionInfo = function() return 'Herbalism', nil, 100, 300, nil, nil, 182, 0 end")
 g.DufforthTweaksHelperDB.deView = "craft"
 g.DufforthTweaksHelperMenu_Toggle("disenchant")
 check("no Enchanting: the Disenchant tab stays", "Disenchant" in tabs() and g.DufforthTweaksHelperDB.menuTab == "Disenchant", tabs())
-check("no Enchanting: only the Settings view", g.DufforthTweaksHelperDB.deView == "settings"
-      and first_with_text("Craft to disenchant").shown is False and first_with_text("Settings").shown is False)
+g.DufforthTweaksHelperMenu_Toggle("crafting")
+check("no gear profession: Craft to disenchant still opens (it uses every saved alt, 2026-12-06)", g.DufforthTweaksHelperDB.deView == "craft"
+      and first_with_text("Craft to disenchant").shown is True)
 check("no Enchanting: no disenchant list section", first_with_text("Open disenchant list").parent.shown is False)
 # A crafter without Enchanting still gets Craft to disenchant: craft and send to a disenchanting alt (user, 2026-11-16).
 lua.execute("GetProfessionInfo = function() return 'Tailoring', nil, 100, 300, nil, nil, 197, 0 end")
@@ -464,7 +468,7 @@ check("reopen: where you left it", de.point[4] == 40 and de.point[5] == 700, lis
 # Another PC: no global GetItemInfo (GearQuest Forever adds it on the user's PC).
 lua.execute("OLD_GII = GetItemInfo; GetItemInfo = nil; C_Item = { GetItemInfo = OLD_GII }")
 rows = AUTO.Rows()
-check("no global GetItemInfo: the list still finds the items", len(rows) == 4, len(rows))
+check("no global GetItemInfo: the list still finds the items", len(rows) == 3, len(rows))
 lua.execute("GetItemInfo = OLD_GII; C_Item = nil")
 
 # Tooltip settings in the Disenchant tab's Settings view, saved in DufforthTweaksHelperDB.deTooltip.
@@ -510,13 +514,11 @@ for cls in ("Warrior", "Paladin", "Caballero de la Muerte"):
         check(f"tabs fit left of the X: {cls} at width {w}", worst <= -2, layout)
 lua.globals().SETCLASSTAB("Warrior")
 g.DufforthTweaksHelperMenu_ApplySize(520, 520)
-# The Mining tab (2026-11-29) is a ninth tab when the spot list is there: it still fits left of the X.
+# Mining, Grind and Money tabs are gone even when their modules exist (2026-12-06).
 lua.execute("DufforthTweaksHelperMining = { BuildPanel = function() end }; DufforthTweaksHelperMiningData = {}")
-for w in (420, 520):
-    g.DufforthTweaksHelperMenu_ApplySize(w + 1, 520)
-    g.DufforthTweaksHelperMenu_ApplySize(w, 520)
-    worst, layout = lua.globals().TABFIT()
-    check(f"nine tabs with Mining fit at width {w}", worst <= -2 and "Mining" in layout, layout)
+g.DufforthTweaksHelperMenu_ApplySize(521, 520); g.DufforthTweaksHelperMenu_ApplySize(520, 520)
+worst, layout = lua.globals().TABFIT()
+check("removed tabs: Mining, Grind and Money stay out even if their modules load", not any(n in layout for n in ("Mining", "Grind", "Money")), layout)
 lua.execute("DufforthTweaksHelperMining, DufforthTweaksHelperMiningData = nil, nil")
 g.DufforthTweaksHelperMenu_ApplySize(520, 520)
 close = [f for f in g.ALL.values() if f.kind == "Button" and f.text == "X"]

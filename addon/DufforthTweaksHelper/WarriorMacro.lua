@@ -266,7 +266,7 @@ function W.Update()
     local state = W.state
     if not W.IsWarrior() then state.status = L["Only for warriors."]; return false end -- tests check this text
     local options = S.DB()
-    if not options.enabled then state.status = L["Off."]; return false end
+    if not DufforthTweaksHelperOneButton.On() then state.status = L["Off."]; return false end
     if S.Lockdown() then state.pending = true; return false end -- try again when the fight ends
     state.pending = false
 
@@ -323,17 +323,7 @@ function W.Update()
 end
 
 -- Creates or rewrites one character macro. Returns ok, error.
-function W.SaveMacro(name, body)
-    local index = GetMacroIndexByName(name)
-    local ok, err
-    if index and index > 0 then
-        ok, err = pcall(EditMacro, index, name, S.MACRO_ICON, body)
-    else
-        ok, err = pcall(CreateMacro, name, S.MACRO_ICON, body, true)
-        if ok and (not err or err == 0) then ok, err = false, L["no free character macro slot"] end
-    end
-    return ok, err
-end
+function W.SaveMacro(name, body) return DufforthTweaksHelperOneButton.SaveMacro(name, body) end
 
 -- W.Update, with any error shown on the Warrior tab.
 function W.SafeUpdate()
@@ -361,11 +351,7 @@ function W.SafeUpdate()
 end
 
 -- kind: "aoe" picks up the AoE button, anything else the single-target one.
-function W.PickUp(kind)
-    if S.Lockdown() then return end
-    W.SafeUpdate()
-    if PickupMacro then PickupMacro(W.MacroNameFor(kind)) end
-end
+function W.PickUp(kind) DufforthTweaksHelperOneButton.PickUp(kind) end
 
 function W.Print()
     local say = DufforthTweaksHelper.Print

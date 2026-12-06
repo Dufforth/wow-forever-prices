@@ -207,7 +207,7 @@ g.DufforthTweaksHelperWarrior.KnownSpells = lua.eval("function() return KNOWN en
 g.KNOWN = known(*FULL)
 H.hawkTimes = lua.table_from([])  # no hawks out from the log tests above
 g.DufforthTweaksHelperWarrior.lastCastAt = lua.table_from({})  # and no shared cooldown running
-check("Update writes DTH Hunter", H.Update() and g.MADE[1] == "create" and "Summon Hawk,Hunter's Mark,Summon Hawk" in g.BODY, list(g.MADE.values()))
+check("Update writes the shared DTH Button", H.Update() and g.MADE[1] == "create" and "Summon Hawk,Hunter's Mark,Summon Hawk" in g.BODY, list(g.MADE.values()))
 H.Update()
 check("unchanged text isn't saved again (keeps the sequences' place)", len(g.MADE) == 1, len(g.MADE))
 lua.execute("INCOMBAT = true")
@@ -216,10 +216,10 @@ check("in combat it waits", not H.Update() and H.state.pending)
 lua.execute("INCOMBAT = false")
 event("PLAYER_REGEN_ENABLED")
 check("after the fight it rewrites (Mongoose Bite gone)", g.MADE[2] == "edit" and "Mongoose" not in g.BODY, list(g.MADE.values()))
-g.DufforthTweaksHelperDB.hunter.enabled = False
+g.DufforthTweaksHelperOneButton.DB().enabled = False  # the one switch for every class
 g.KNOWN = known(*FULL)
 check("turned off: the macro is left alone", not H.Update() and len(g.MADE) == 2)
-g.DufforthTweaksHelperDB.hunter.enabled = True
+g.DufforthTweaksHelperOneButton.DB().enabled = True
 lua.execute('CLASS = "WARRIOR"')
 check("other classes: no hunter macro", not H.Update())
 lua.execute('CLASS = "HUNTER"')
@@ -264,19 +264,21 @@ check("when the hawks run out (out of combat), the hawk goes first again", "rese
 
 lua.execute("""
 GetActionInfo = function(slot) if slot == 5 then return "macro", 130 end end
-GetActionText = function(slot) return slot == 5 and "DTH Hunter" or nil end
+GetActionText = function(slot) return slot == 5 and "DTH Button" or nil end
 GetSpellTexture = function(n) return "Interface\\\\Icons\\\\" .. tostring(n) end
 ActionButton5 = CreateFrame("Button", "ActionButton5"); ActionButton5.action = 5
 ActionButton6 = CreateFrame("Button", "ActionButton6"); ActionButton6.action = 6
 """)
 H.RefreshButtons()
-ov = [(b, o) for b, o in H.overlays.items()]
-check("the button holding DTH Hunter gets the picture", len(ov) == 1 and ov[0][0].name == "ActionButton5" and ov[0][1].active,
+OB = g.DufforthTweaksHelperOneButton
+ov = [(b, o) for b, o in OB.overlays.items()]
+check("the button holding DTH Button gets the picture (one engine)", len(ov) == 1 and ov[0][0].name == "ActionButton5" and ov[0][1].active,
       [b.name for b, _ in ov])
-H.UpdateButtons()
+OB.ShowOnButtons(OB.Picks())
 check("the picture is the next spell (Summon Hawk)", H.currentPick == "Summon Hawk", H.currentPick)
-g.DufforthTweaksHelperDB.hunter.buttonIcon = False
-H.UpdateButtons()
+check("the picture shows", ov[0][1].shown, ov[0][1].shown)
+OB.DB().buttonIcon = False
+OB.ShowOnButtons(OB.Picks())
 check("option off: no picture", not ov[0][1].shown, ov[0][1].shown)
 
 print(f"{len(fails)} failed" if fails else "all passed")

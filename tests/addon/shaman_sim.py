@@ -250,5 +250,10 @@ with tempfile.TemporaryDirectory() as tmp:
     check("analyzer: counts fights and shield uptime", "fights 2" in out and "shield up 70%" in out, out)
     check("analyzer: Flame Shock use, mana loss and errors named", "Flame Shock" in out and "mana under 20%" in out and "Not enough mana x4" in out, out)
 
+# ---- One engine for every class (user, 2026-12-06: "merge it ... for all clasess") ----
+check("engine: the shaman rules feed the one engine", lua.eval("DufforthTweaksHelperOneButton.rules.SHAMAN ~= nil and DufforthTweaksHelperOneButton.Rules() == DufforthTweaksHelperOneButton.rules.SHAMAN"))
+check("engine: it writes the shared DTH Button macro", S.MACRO_NAME == "DTH Button", S.MACRO_NAME)
+check("engine: the icon's pick is the button's next press", lua.eval("(function() local s = DufforthTweaksHelperOneButton.ClassRules().pick(); return s == (DufforthTweaksHelperShaman.Pick(DufforthTweaksHelperShaman.Facts())) end)()"))
+
 print("\nFAILED: " + ", ".join(fails) if fails else "\nall shaman checks passed")
 raise SystemExit(1 if fails else 0)

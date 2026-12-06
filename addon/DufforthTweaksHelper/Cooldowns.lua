@@ -57,6 +57,15 @@ local function KeyOf(id)
     return nil
 end
 
+C.KeyOf = KeyOf
+
+-- Seconds left on this character's saved cooldown ("transmute", "mooncloth", "salt"); nil when never seen.
+function C.Left(key)
+    local e = Mine()[key]
+    if not e then return nil end
+    return math.max(0, (e.readyAt or 0) - Now())
+end
+
 -- One recipe seen in the profession window.
 local function Seen(found, id, label, left)
     left = Plain(left) or 0
@@ -390,6 +399,8 @@ end
 
 -- Tells about the cooldowns that became ready since the last time.
 function C.Check()
+    local S = DufforthTweaksHelperSettings
+    if S and not S.On("cooldownAlerts") then return end -- Settings switch: no on-screen notice
     local list = C.Pending(Now())
     if #list == 0 then return end
     for _, item in ipairs(list) do item.entry.told = item.entry.readyAt end

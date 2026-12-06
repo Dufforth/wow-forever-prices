@@ -1,4 +1,4 @@
--- Warrior: enemy count, action-bar button icons, interrupts, curses and the next-ability icon.
+-- Warrior: enemy count, interrupts, curses and the rules for the one next-spell icon (OneButton.lua).
 
 local L = DufforthTweaksHelperL or setmetatable({}, { __index = function(_, k) return k end })
 local W = DufforthTweaksHelperWarrior
@@ -82,7 +82,6 @@ function W.TargetHasMyDebuff(name)
     return false
 end
 
-local hint
 function S.HintFacts()
     local state = W.state
     local known = state.known or W.KnownSpells()
@@ -102,96 +101,10 @@ function S.HintFacts()
     }
 end
 
--- Action buttons that hold the DTH Warrior macro get a picture of the next spell on top, because
--- the game's own macro icon shows the first spell whose conditions match, not the one it will cast.
-local BAR_BUTTONS = { "ActionButton", "MultiBarBottomLeftButton", "MultiBarBottomRightButton", "MultiBarRightButton",
-    "MultiBarLeftButton", "MultiBar5Button", "MultiBar6Button", "MultiBar7Button" }
-local overlays = {}
-W.overlays = overlays
-
-local function ButtonSlot(button)
-    local slot = button.action
-    if type(slot) ~= "number" and button.GetAttribute then slot = button:GetAttribute("action") end
-    if type(slot) ~= "number" and button.GetPagedID then slot = button:GetPagedID() end
-    return type(slot) == "number" and slot or nil
-end
-
--- Finds the buttons with the macro and puts an overlay on each. New overlays are made only out of
--- combat; in combat (a stance change flips the bar) existing ones are just shown or hidden.
-local function AllBarButtons()
-    local list, seen = {}, {}
-    local function add(button) if button and not seen[button] then seen[button] = true; list[#list + 1] = button end end
-    for _, prefix in ipairs(BAR_BUTTONS) do
-        for i = 1, 12 do add(_G[prefix .. i]) end
-    end
-    -- Newer clients keep every action button in this list.
-    if ActionBarButtonEventsFrame and type(ActionBarButtonEventsFrame.frames) == "table" then
-        for _, button in pairs(ActionBarButtonEventsFrame.frames) do add(button) end
-    end
-    return list
-end
-W.AllBarButtons, W.ButtonSlot = AllBarButtons, ButtonSlot
-
-function W.RefreshButtons()
-    if not GetActionInfo then return end
-    local index = GetMacroIndexByName and GetMacroIndexByName(S.MACRO_NAME) or 0
-    local aoeIndex = GetMacroIndexByName and GetMacroIndexByName(S.MACRO_AOE) or 0
-    -- Saved for the log: what the game reports for every bar slot holding a macro.
-    local facts, matched = {}, {}
-    for slot = 1, 180 do
-        local kind, id, subType = GetActionInfo(slot)
-        if kind == "macro" then facts[#facts + 1] = slot .. "=" .. tostring(id) .. "/" .. tostring(subType) end
-    end
-    for _, overlay in pairs(overlays) do overlay.active = false end
-    if (index and index > 0) or (aoeIndex and aoeIndex > 0) then
-        for _, button in ipairs(AllBarButtons()) do
-            do
-                local slot = button and ButtonSlot(button)
-                if slot then
-                    local kind, id = GetActionInfo(slot)
-                    local name = GetActionText and GetActionText(slot)
-                    local which
-                    if kind == "macro" then
-                        if name == S.MACRO_AOE or (aoeIndex > 0 and id == aoeIndex) then which = "aoe"
-                        elseif name == S.MACRO_NAME or (index > 0 and id == index) then which = "single" end
-                    end
-                    if which then
-                        matched[#matched + 1] = tostring(button.GetName and button:GetName() or "?") .. "@" .. slot
-                        local overlay = overlays[button]
-                        if not overlay and not S.Lockdown() then
-                            overlay = CreateFrame("Frame", nil, button)
-                            overlay:SetAllPoints(button)
-                            overlay:SetFrameLevel((button:GetFrameLevel() or 1) + 2)
-                            overlay:EnableMouse(false)
-                            overlay.icon = overlay:CreateTexture(nil, "OVERLAY")
-                            overlay.icon:SetPoint("TOPLEFT", 2, -2)
-                            overlay.icon:SetPoint("BOTTOMRIGHT", -2, 2)
-                            overlays[button] = overlay
-                        end
-                        if overlay then overlay.active, overlay.kind = true, which end
-                    end
-                end
-            end
-        end
-    end
-    for _, overlay in pairs(overlays) do overlay:SetShown(overlay.active and S.DB().buttonIcon and true or false) end
-    local debug = S.DB().debug
-    debug.buttons = string.format(L["macro index %s; macro slots %s; matched %s"], tostring(index) .. "/" .. tostring(aoeIndex),
-        table.concat(facts, " "), #matched > 0 and table.concat(matched, " ") or "none")
-end
-
--- picks: { single = { spell, ready }, aoe = { spell, ready } }; each button shows its own macro's pick.
-local function ShowOnButtons(picks)
-    for _, overlay in pairs(overlays) do
-        local pick = picks[overlay.kind or "single"] or {}
-        local texture = pick[1] and S.SpellIcon(pick[1])
-        overlay:SetShown(overlay.active and S.DB().buttonIcon and texture ~= nil or false)
-        if overlay.active and texture then
-            overlay.icon:SetTexture(texture)
-            overlay.icon:SetDesaturated(not pick[2])
-        end
-    end
-end
+-- The bar buttons and the picture of the next press on the DTH Button macros live in OneButton.lua.
+local OB = DufforthTweaksHelperOneButton
+W.AllBarButtons, W.ButtonSlot = OB.AllBarButtons, OB.ButtonSlot
+W.RefreshButtons = function() OB.RefreshButtons() end
 
 -- The icon's pick: the button's real next step when the macro is known, else the best ready spell.
 -- Returns spell, ready, note.
@@ -313,47 +226,47 @@ function W.ChargeNote(inRange, close)
     return L["|cffaaaaaaGet closer to Charge|r"]
 end
 
-local lastAlert = 0
-local function UpdateHint()
-    if not hint then return end
-    local options = S.DB()
-    if not W.IsWarrior() then hint:Hide(); return end
+-- ---- The warrior's rules for the one icon (SpellAdvisorUI.lua shows it) ----
+
+-- Both buttons' next press: { single = { spell, ready, note }, aoe = {...} }.
+function W.ButtonPicks()
     local facts = S.HintFacts()
-    local enemies = W.EnemyCount()
     local picks = {}
     for _, entry in ipairs(W.KINDS) do picks[entry.kind] = { W.Pick(facts, entry.kind) } end
-    local hintKind = W.HintKind(enemies)
-    local spell, ready, pickNote = picks[hintKind][1], picks[hintKind][2], picks[hintKind][3]
-    W.currentPick = spell
-    ShowOnButtons(picks)
+    return picks
+end
+
+-- The icon follows the AoE button once two or more enemies are on you.
+function W.IconPick()
+    local pick = W.ButtonPicks()[W.HintKind(W.EnemyCount())] or {}
+    W.currentPick = pick[1]
+    return pick[1], pick[2], pick[3]
+end
+
+-- An interrupt, a curse to cleanse or another spell for its own key.
+function W.IconPrompt()
+    local facts = S.HintFacts()
     facts.casting = W.TargetCasting()
     local curse = W.CurseOnYou()
     local cleanse = W.CursePrompt(facts, S.SpellReady, curse)
     local interrupt = W.Interrupt(facts, S.SpellReady) or cleanse or W.OwnKeyPrompt(facts, S.SpellReady)
     W.currentInterrupt = interrupt
-    if interrupt then
-        if GetTime() - lastAlert > 3 and PlaySound and SOUNDKIT and SOUNDKIT.RAID_WARNING then
-            PlaySound(SOUNDKIT.RAID_WARNING)
-        end
-        lastAlert = GetTime()
-        hint:Show()
-        hint.icon:SetTexture(S.SpellIcon(interrupt) or "Interface\\Icons\\INV_Misc_QuestionMark")
-        hint.icon:SetDesaturated(false)
-        hint.spell:SetText("|cffff3030" .. interrupt .. "!|r")
-        hint.notes:SetText(facts.casting and W.Interrupt(facts, S.SpellReady) and L["|cffff3030Enemy casting|r"]
-            or interrupt == cleanse and ("|cffc080ff" .. curse .. "|r") or L["|cffff3030Own key|r"])
-        return
-    end
+    if not interrupt then return nil end
+    return interrupt, facts.casting and W.Interrupt(facts, S.SpellReady) and L["|cffff3030Enemy casting|r"]
+        or interrupt == cleanse and ("|cffc080ff" .. curse .. "|r") or L["|cffff3030Own key|r"]
+end
+
+-- After a kill the icon also shows without a target, counting down Victory Rush.
+function W.IconIdle()
+    local facts = S.HintFacts()
+    return facts.victoryInMacro and W.BuffLeft(S.VICTORIOUS) and true or false
+end
+
+function W.IconNotes(spell, _, pickNote)
+    local facts = S.HintFacts()
+    local enemies = W.EnemyCount()
     local hostile = UnitExists("target") and UnitCanAttack("player", "target") and not UnitIsDead("target")
-    -- After a kill the icon also shows without a target, counting down Victory Rush.
     local victoryLeft = facts.victoryInMacro and W.BuffLeft(S.VICTORIOUS)
-    local show = options.hint and (hostile or UnitAffectingCombat("player") or victoryLeft) or hint.unlocked
-    hint:SetShown(show and true or false)
-    if not show then return end
-    local texture = spell and S.SpellIcon(spell)
-    if not texture and not hint.unlocked then hint:Hide(); return end -- nothing to show: no question mark, no placeholder text
-    hint.icon:SetTexture(texture or "Interface\\Icons\\INV_Misc_QuestionMark")
-    hint.icon:SetDesaturated(not ready)
     local notes = {}
     if pickNote then notes[#notes + 1] = pickNote end
     if victoryLeft and victoryLeft ~= math.huge then
@@ -369,56 +282,35 @@ local function UpdateHint()
         notes[#notes + 1] = W.ChargeNote(S.SpellInRange("Charge"), close)
     end
     if facts.known[S.SHOUT] and not facts.shoutLeft and facts.inCombat then notes[#notes + 1] = L["|cffff8040No Battle Shout|r"] end
-    hint.spell:SetText(hint.unlocked and L["Drag to move"] or (ready and spell or ("|cff909090" .. spell .. "|r")))
-    hint.notes:SetText(table.concat(notes, "\n"))
+    return table.concat(notes, "\n")
 end
 
-function S.BuildHint()
-    local options = S.DB()
-    hint = CreateFrame("Frame", "DufforthTweaksHelperWarriorHint", UIParent)
-    hint:SetSize(44, 44)
-    local p = options.hintPoint
-    hint:SetPoint(p and p[1] or "CENTER", UIParent, p and p[2] or "CENTER", p and p[3] or 0, p and p[4] or -160)
-    hint:SetMovable(true); hint:SetClampedToScreen(true)
-    hint:RegisterForDrag("LeftButton")
-    hint:SetScript("OnDragStart", function(self) if self.unlocked then self:StartMoving() end end)
-    hint:SetScript("OnDragStop", function(self)
-        self:StopMovingOrSizing()
-        local point, _, relative, x, y = self:GetPoint()
-        S.DB().hintPoint = { point, relative, x, y }
-    end)
-    hint.icon = hint:CreateTexture(nil, "ARTWORK")
-    hint.icon:SetAllPoints()
-    hint.spell = hint:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    hint.spell:SetPoint("TOP", hint, "BOTTOM", 0, -2)
-    -- Notes go under the spell name (the user's choice), centered, short.
-    hint.notes = hint:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    hint.notes:SetPoint("TOP", hint.spell, "BOTTOM", 0, -2)
-    hint.notes:SetWidth(200)
-    hint.notes:SetJustifyH("CENTER")
-    hint:Hide()
+-- The fight log's clock (enemies seen, the icon's prediction), started at login for warriors.
+function S.StartClock()
     local elapsed = 0
     local ticker = CreateFrame("Frame")
-    local guardedHint, guardedTick = W.Guard("icon", UpdateHint), W.Guard(L["log tick"], function(step) W.LogTick(step) end)
+    local guardedTick = W.Guard(L["log tick"], function(step) W.LogTick(step) end)
     ticker:SetScript("OnUpdate", function(_, delta)
         elapsed = elapsed + delta
         if elapsed < 0.1 then return end
         local step = elapsed
         elapsed = 0
-        guardedHint()
         guardedTick(step)
     end)
 end
 
--- Unlock to drag the icon; lock again to keep it in place and let clicks pass through.
-function W.SetHintUnlocked(on)
-    if not hint then return end
-    hint.unlocked = on and true or false
-    hint:EnableMouse(hint.unlocked)
-    UpdateHint()
-end
-function W.HintUnlocked() return hint and hint.unlocked or false end
-if DufforthTweaksHelper.RegisterMovable then
-    DufforthTweaksHelper.RegisterMovable({ label = L["Warrior icon"], get = function() return hint end,
-        enter = function() W.SetHintUnlocked(true) end, leave = function() W.SetHintUnlocked(false) end })
-end
+OB.Register("WARRIOR", {
+    state = W.state, update = W.SafeUpdate, aoe = true,
+    rebuild = function() W.state.body, W.state.aoeBody = nil, nil; return W.SafeUpdate() end,
+    pick = W.IconPick, buttonPicks = W.ButtonPicks, prompt = W.IconPrompt, notes = W.IconNotes, idle = W.IconIdle,
+    options = { { label = L["Charge into fights"],
+        tip = L["Starts with Charge in Battle Stance (out of combat) or Intercept in Berserker Stance when the target is far enough away. Up close the button goes straight to the next ability."],
+        get = function() return S.DB().charge end,
+        set = function(on) S.DB().charge = on; W.state.body, W.state.aoeBody = nil, nil; W.SafeUpdate() end } },
+    help = L["|cffffd100How to use it:|r two buttons that never mix. |cffffd100DTH Button|r hits one enemy; |cffffd100DTH Button AoE|r hits every enemy around you (Thunder Clap, Whirlwind, Cleave, Demoralizing Shout, Sweeping Strikes). Put each on your action bar and press the AoE one when 2 or more enemies are on you; the icon tells you. After every fight the addon rewrites both for the spells you know, your stances and your Battle Shout."],
+    preview = function()
+        local lines = W.state.lines
+        return lines and (L["The macro. The game tries one global-cooldown spell per press, so each stance has one line that steps through its spells. Victory Rush, Execute and Shield Bash go on their own keys; the icon flashes red when to press them:\n"] .. table.concat(lines, "\n")
+            .. "\n|cffffd100" .. S.MACRO_AOE .. ":|r\n" .. table.concat(W.state.aoeLines or {}, "\n")) or ""
+    end,
+})

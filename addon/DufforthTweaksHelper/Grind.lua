@@ -145,10 +145,18 @@ Grind.BEST_SHARE = 0.85   -- "Best" within this share of the top experience per 
 Grind.BEST_GAP, Grind.BEST_SPAWNS = 30, 12
 
 -- What one drop is worth to you: the better of the AH after the cut and the vendor.
+-- The auction house only counts for a drop people buy often (user, 2026-12-06: "never sell something you recommend to
+-- sell so if the item is barely buyed just recomment DE or vendor"); otherwise the vendor price.
+local function SellsOften(id)
+    local DE = DufforthTweaksHelperDE
+    local market = DufforthTweaksHelper and DufforthTweaksHelper.MarketName and DufforthTweaksHelper.MarketName() or ""
+    return DE and DE.SellsOften and DE.SellsOften(id, market) or false
+end
+
 function Grind.DropValue(id, items, prices)
     local ah = prices and prices[id] or 0
     local sell = items and items[id] and items[id][3] or 0
-    if ah > 0 and ah * Grind.CUT > sell then return ah * Grind.CUT, "auction" end
+    if ah > 0 and ah * Grind.CUT > sell and SellsOften(id) then return ah * Grind.CUT, "auction" end
     return sell, sell > 0 and "vendor" or nil
 end
 

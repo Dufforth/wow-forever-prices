@@ -15,7 +15,7 @@ import lupa.lua51 as L
 import pandas as pd
 
 CAST = re.compile(r"^(-?\d+(?:\.\d+)?) (.+?) s:(\d) j:(\d) m:(-?\d+) p:(.*)$")
-JUDGEMENT_CD = 10.0
+JUDGEMENT_CD = 8.0  # improved by talent (user, 2026-12-02); Holy Strike is 10 s
 
 
 def items(table):
@@ -95,6 +95,8 @@ def main():
         first = casts.groupby("id").t.min()
         print(f"Seal: {len(seals)} cast; first cast of a fight at median {seals.groupby('id').t.min().median():.1f}s; "
               f"cast while a Seal was already up: {(seals.seal == 1).sum()}")
+        sent = sum(kinds.get("S", 0) for _, f in fights.iterrows() for name, kinds in f.tried.items() if name.startswith("Seal of"))
+        print(f"Seals you cast (sent): {sent} in {n} fights = {sent / n:.1f} per fight; {len(seals) - sent} more 'Seal' cast events are Seal of Command procs")
         manual = {}
         for _, f in fights.iterrows():
             for k, v in f.manual.items():

@@ -41,6 +41,7 @@ def check(label, cond, detail=""):
         failed = True
 
 
+lua.execute("SELLS = { [100] = true, [200] = true }; DufforthTweaksHelperDE = { SellsOften = function(id) return SELLS[id] == true end }")
 G = lua.eval("DufforthTweaksHelperGrind")
 xp = lua.eval("DufforthTweaksHelperGrind.KillXP")
 
@@ -82,6 +83,10 @@ few = lua.eval("G.Rate(SPOT(20, 20, 0, 20, 4, 600), P('WARRIOR', 'arms'), ITEMS,
 check("rate: a small spot is limited by the respawn", few.limited is True and abs(few.kph - 4 * 3600 / 600) < 1e-9, few.kph)
 gold = lua.eval("G.Rate(SPOT(20, 20, 0, 20, 20, 300, 20, nil, {{100, 0.5}, {200, 0.01}}), P('WARRIOR', 'arms'), ITEMS, PRICES)")
 check("gold: vendor + AH after the cut (or vendor when better)", abs(gold.copper - (20 + 0.5 * 950 + 0.01 * 500)) < 1e-9, gold.copper)
+lua.execute("SELLS[100] = nil")
+barely = lua.eval("G.Rate(SPOT(20, 20, 0, 20, 20, 300, 20, nil, {{100, 0.5}, {200, 0.01}}), P('WARRIOR', 'arms'), ITEMS, PRICES)")
+check("gold: a drop that barely sells on the AH counts at the vendor price (user, 2026-12-06)", abs(barely.copper - (20 + 0.5 * 10 + 0.01 * 500)) < 1e-9, barely.copper)
+lua.execute("SELLS[100] = true")
 hunter = lua.eval("G.Rate(SPOT(20, 20), P('HUNTER', 'beast'), ITEMS, PRICES)")
 priest = lua.eval("G.Rate(SPOT(20, 20), P('PRIEST', 'holy'), ITEMS, PRICES)")
 check("class: a hunter kills faster than a holy priest", hunter.xph > priest.xph)

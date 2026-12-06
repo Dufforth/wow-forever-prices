@@ -11,13 +11,13 @@ local Crafting = {}
 DufforthTweaksHelperCrafting = Crafting
 
 local GEAR_PROFESSIONS = L["Blacksmithing, Engineering, Leatherworking and Tailoring"]
-local ROW_HEIGHT, MAX_ROWS = 32, 16
+local ROW_HEIGHT, MAX_ROWS, ROWS_TOP = 32, 16, 112
 -- Rows that fit the panel (the window can be short or tall); 9 when the height is unknown.
 local panel
 local function VisibleRows()
     local h = panel and panel.GetHeight and tonumber(panel:GetHeight()) or 0
     if h <= 0 then return 9 end
-    return math.max(2, math.min(MAX_ROWS, math.floor((h - 80 - 22) / ROW_HEIGHT)))
+    return math.max(2, math.min(MAX_ROWS, math.floor((h - ROWS_TOP - 22) / ROW_HEIGHT)))
 end
 
 local function DB()
@@ -28,6 +28,17 @@ local function DB()
     if c.onlyKnown == nil then c.onlyKnown = true end
     if c.onlyProfit == nil then c.onlyProfit = true end
     if c.showHigher == nil then c.showHigher = false end
+    c.chars = c.chars or {} -- every character seen: { name, class, professions = { Tailoring = 150 } }, by GUID
+    c.crafter, c.profession = c.crafter or "", c.profession or ""
+    c.minProfit = c.minProfit or 0
+    c.stock = c.stock or {}        -- what each character holds: { [guid] = { bags, bank, mail } } (CraftingStock.lua)
+    c.collapsed = c.collapsed or {} -- profession sections the user folded
+    c.sortKey = c.sortKey or "profit"
+    if c.sortDesc == nil then c.sortDesc = true end
+    if c.showAll == nil then c.showAll = false end
+    -- 4.38.1: the list shows what is achievable now (known or buyable recipe, obtainable materials) by default, so
+    -- "Only recipes I know" starts off once, and recipes bought on the auction house show up.
+    if c.achievableV ~= 1 then c.achievableV = 1; c.onlyKnown = false end
     return c
 end
 Crafting.Options = DB
@@ -147,6 +158,212 @@ function Crafting.Recommend(professions, known, options, market, shipped)
     return out
 end
 
+-- ---- Every saved character (user, 2026-12-06: "make this tab not restricted by professions i own so i can use
+-- this as main DE tab no matter the alt im logged") ----
+local function Rested()
+    local db = DufforthTweaksHelperDB
+    return db and db.rested and db.rested.chars or {}
+end
+
+-- "|cffRRGGBB" for a class file name, white when unknown.
+function Crafting.ClassHex(class)
+    local c = class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
+    if not c then return "|cffffffff" end
+    return string.format("|cff%02x%02x%02x", math.floor(c.r * 255 + 0.5), math.floor(c.g * 255 + 0.5), math.floor(c.b * 255 + 0.5))
+end
+
+-- Saves this character's name, class and professions, so every other character can plan with them.
+function Crafting.SaveSelf()
+    local professions = DufforthTweaksHelper.Professions and DufforthTweaksHelper.Professions()
+    if not professions then return end
+    local key = Crafting.Key()
+    local saved = DB().chars[key] or {}
+    DB().chars[key] = saved
+    local name
+    if DufforthTweaksHelperRested and DufforthTweaksHelperRested.Key then name = select(2, DufforthTweaksHelperRested.Key()) end
+    saved.name = name or (UnitName and UnitName("player")) or saved.name
+    if UnitClass then saved.class = select(2, UnitClass("player")) or saved.class end
+    saved.professions = {}
+    for p, rank in pairs(professions) do saved.professions[p] = rank end
+    saved.at = time and time() or 0
+end
+
+-- Every character the addon has seen, name order: { key, name, class, professions, known, guessed }.
+-- A character that has not logged in since this version has no saved skill: its professions are taken from
+-- the windows it opened (skill unknown, shown as "?").
+function Crafting.Characters()
+    local db = DB()
+    Crafting.Known() -- migrates old lists once
+    local me = Crafting.Key()
+    local live = DufforthTweaksHelper.Professions and DufforthTweaksHelper.Professions()
+    local keys = {}
+    for k in pairs(db.chars) do keys[k] = true end
+    for k in pairs(db.known) do keys[k] = true end
+    if live and next(live) then keys[me] = true end
+    local out, rested, cool = {}, Rested(), DufforthTweaksHelperDB.cooldowns or {}
+    for key in pairs(keys) do
+        local s, known = db.chars[key] or {}, db.known[key] or { spells = {}, scanned = {} }
+        local professions, guessed = (key == me and live) or s.professions, false
+        if not professions then
+            professions, guessed = {}, true
+            for p in pairs(known.scanned) do professions[p] = true end
+        end
+        local r = rested[key] or {}
+        local name = s.name or r.name or (cool[key] or {}).name or ("..." .. string.sub(tostring(key), -4))
+        if next(professions) then out[#out + 1] = { key = key, name = name, class = s.class or r["class"], professions = professions,
+            known = known, guessed = guessed, me = key == me } end
+    end
+    table.sort(out, function(a, b) if a.name ~= b.name then return a.name < b.name end return a.key < b.key end)
+    return out
+end
+
+-- How well a character can make a recipe: "known", "unread" (that profession's window was never opened) or "needs recipe".
+local function CrafterStatus(c, row, profession)
+    if c.known.spells[row[1]] == true then return "known" end
+    return c.known.scanned[profession] == true and "needs recipe" or "unread"
+end
+local STATUS_RANK = { known = 3, unread = 2, ["needs recipe"] = 1 }
+
+-- The best character to make a recipe under these filters, or nil. Second value: how many others could too.
+local function BestCrafter(chars, row, profession, options)
+    local best, others = nil, 0
+    for _, c in ipairs(chars) do
+        local rank = c.professions[profession]
+        if rank and (options.crafter == "" or options.crafter == c.key) then
+            local status = CrafterStatus(c, row, profession)
+            local number = type(rank) == "number" and rank or nil
+            local skillOK = not number or number >= row[3]
+            local ok = skillOK or options.showHigher
+            if status == "needs recipe" and options.onlyKnown then ok = false end
+            if options.canMake and not (status == "known" and skillOK) then ok = false end
+            if ok then
+                local cand = { char = c, key = c.key, name = c.name, class = c.class, status = status, rank = number, skillOK = skillOK }
+                if best then others = others + 1 end
+                local a, b = best, cand
+                if not a or (STATUS_RANK[b.status] * 2 + (b.skillOK and 1 or 0)) > (STATUS_RANK[a.status] * 2 + (a.skillOK and 1 or 0))
+                    or (b.status == a.status and b.skillOK == a.skillOK and (b.rank or 0) > (a.rank or 0)) then best = cand end
+            end
+        end
+    end
+    return best, others
+end
+
+-- Who disenchants it: "self" (the crafter's own Enchanting is high enough), "mail" (another character, or nobody
+-- yet when it can be traded) or nil (Bind on Pickup and nobody that can reach it has the skill).
+-- Second value: the disenchanting character; third: the skill needed.
+local function PickDisenchanter(chars, crafter, result)
+    local need = DufforthTweaksHelperDE.SkillNeeded({ id = result.product, quality = result.quality, level = result.level, classID = result.class }) or 0
+    local function can(c) local r = c.professions.Enchanting; return type(r) == "number" and r >= need end
+    if can(crafter.char) then return "self", crafter.char, need end
+    if (DufforthTweaksHelperBoP or {})[result.product] then return nil, nil, need end
+    local best
+    for _, c in ipairs(chars) do
+        if c ~= crafter.char and can(c) and (not best or c.professions.Enchanting > best.professions.Enchanting) then best = c end
+    end
+    return "mail", best, need
+end
+
+local FALLBACK_ROWS = 5
+
+-- The Disenchant tab's list: every saved character's professions and recipes.
+-- options: onlyKnown, onlyProfit, showHigher, canMake, showAll (also the recipes that are not achievable), crafter (key
+-- or ""), profession (name or ""), minProfit (copper), sortKey (profit|level|skill), sortDesc.
+-- A recipe is achievable when someone knows it or its recipe is bought on the auction house, and every material is held,
+-- sold by a vendor or listed on the auction house (CraftingStock.lua); the recipe's price comes off the profit.
+-- out.hidden: Bind on Pickup recipes nobody can disenchant. out.hiddenHard: recipes hidden for a recipe or material
+-- that is hard to get. out.fallback: nothing met the profit filters, so these are the closest to break-even.
+-- out.why: when empty, "nochars" | "noprices" | "bop" | "hard" | "nomatch".
+function Crafting.Plan(chars, options, market, shipped)
+    local names = DufforthTweaksHelperProfessions or {}
+    local candidates, hidden, hiddenHard, crafters, found = {}, 0, 0, 0, false
+    local gear = {}
+    for _, n in pairs(names) do gear[n] = true end
+    for _, c in ipairs(chars) do
+        for p in pairs(c.professions) do if gear[p] then crafters = crafters + 1; break end end
+    end
+    local Stock = DufforthTweaksHelperCraftingStock
+    local have = Stock and Stock.Totals() or {}
+    for _, row in ipairs(DufforthTweaksHelperCrafts or {}) do
+        local profession = names[row[2]]
+        if profession and (options.profession == "" or options.profession == profession) then
+            local crafter, others = BestCrafter(chars, row, profession, options)
+            if crafter then
+                found = true
+                local result = Crafting.Evaluate(row, market, shipped)
+                if not result.profit and result.value then
+                    -- A material with no price at all: no listing, no vendor. Hidden as hard to get; with Show
+                    -- everything the profit counts only the priced materials (the tab tags it red).
+                    local cost = 0
+                    for _, p in ipairs(result.parts) do if p.each then cost = cost + p.each * p.count end end
+                    result.cost, result.profit, result.partial = cost, result.value - cost, true
+                end
+                if result.profit then
+                    result.crafter, result.others, result.rank = crafter, others, crafter.rank
+                    result.known, result.status = crafter.status == "known", crafter.status
+                    result.unverified = crafter.status == "needs recipe" and (not result.learn or result.learn < 0)
+                    result.who, result.de, result.need = PickDisenchanter(chars, crafter, result)
+                    if Stock then Stock.Assess(result, have, market, shipped) else result.achievable, result.hardParts = true, {} end
+                    result.tags = Stock and Stock.Tags(result) or {}
+                    if not result.who then hidden = hidden + 1
+                    elseif result.achievable or options.showAll then candidates[#candidates + 1] = result
+                    else hiddenHard = hiddenHard + 1 end
+                end
+            end
+        end
+    end
+    local View = DufforthTweaksHelperCraftingView
+    View.Sort(candidates, "profit", true)
+    local out = {}
+    for _, r in ipairs(candidates) do
+        if r.profit >= (options.minProfit or 0) and (r.profit > 0 or not options.onlyProfit) then out[#out + 1] = r end
+    end
+    if #out == 0 and #candidates > 0 then
+        out.fallback = true
+        for i = 1, math.min(FALLBACK_ROWS, #candidates) do out[i] = candidates[i] end
+    end
+    View.Sort(out, options.sortKey or "profit", options.sortDesc ~= false)
+    out.hidden, out.hiddenHard, out.candidates = hidden, hiddenHard, #candidates
+    if #out == 0 then
+        if crafters == 0 then out.why = "nochars"
+        elseif not found then out.why = "nomatch"
+        elseif hiddenHard > 0 then out.why = "hard"
+        elseif hidden > 0 then out.why = "bop"
+        else out.why = "noprices" end
+    end
+    return out
+end
+
+-- Steps for a filter button: the next (or previous) value in a list, wrapping.
+function Crafting.Cycle(list, current, step)
+    local at = 1
+    for i, v in ipairs(list) do if v == current then at = i end end
+    return list[(at - 1 + (step or 1)) % #list + 1]
+end
+
+local PROFIT_STEPS = { 0, 5000, 10000, 50000, 100000 }
+Crafting.ProfitSteps = PROFIT_STEPS
+
+-- The second line of a row, longest version first (the tab takes the first that fits, then cuts with "..."): the
+-- coloured problem tags, who crafts it and who disenchants it.
+function Crafting.RowText(r)
+    local hex = Crafting.ClassHex
+    local prof = DufforthTweaksHelperLocale and DufforthTweaksHelperLocale.Prof and DufforthTweaksHelperLocale.Prof(r.profession) or r.profession
+    local c = r.crafter
+    local who = hex(c.class) .. c.name .. "|r"
+    local skill = c.rank and (" " .. c.rank) or " ?"
+    local tags = ""
+    for _, t in ipairs(r.tags or {}) do tags = tags .. "|cff" .. t.hex .. t.text .. "|r  " end
+    local de
+    if r.who == "self" then de = L["itself"]
+    elseif r.de then de = hex(r.de.class) .. r.de.name .. "|r " .. r.de.professions.Enchanting
+    else de = string.format(L["nobody (skill %d)"], r.need or 0) end
+    local dePart = L["DE: "] .. de
+    local full = tags .. L["Craft: "] .. who .. " " .. prof .. skill .. "  " .. dePart
+    local mid = tags .. L["Craft: "] .. who .. skill .. "  " .. dePart
+    local short = tags .. who .. "  " .. de
+    return { full, mid, short }
+end
+
 -- ---- Remember which recipes you know, while a profession window is open ----
 local function SpellFromLink(link)
     return link and tonumber(string.match(link, "enchant:(%d+)") or string.match(link, "spell:(%d+)"))
@@ -190,6 +407,7 @@ function Crafting.ScanOpenProfession()
         profession = DufforthTweaksHelperLeveling.OpenProfessionName() -- Forever doesn't always name the window
     end
     if profession and found > 0 then known.scanned[profession] = true end
+    pcall(Crafting.SaveSelf)
     if Crafting.Refresh then Crafting.Refresh() end
     return found
 end
@@ -197,15 +415,20 @@ end
 local watcher = CreateFrame("Frame")
 -- An event this game version doesn't have is an error when registered (Forever has no
 -- CRAFT_* events), and it would stop this file before the tab is defined. Try each one.
-for _, event in ipairs({ "TRADE_SKILL_SHOW", "TRADE_SKILL_UPDATE", "CRAFT_SHOW", "CRAFT_UPDATE" }) do
+for _, event in ipairs({ "TRADE_SKILL_SHOW", "TRADE_SKILL_UPDATE", "CRAFT_SHOW", "CRAFT_UPDATE", "PLAYER_ENTERING_WORLD", "SKILL_LINES_CHANGED" }) do
     pcall(watcher.RegisterEvent, watcher, event)
 end
-watcher:SetScript("OnEvent", function()
+watcher:SetScript("OnEvent", function(_, event)
+    if event == "PLAYER_ENTERING_WORLD" or event == "SKILL_LINES_CHANGED" then
+        pcall(Crafting.SaveSelf) -- every character keeps its professions for the others' lists
+        return
+    end
+    pcall(Crafting.SaveSelf)
     if C_Timer then C_Timer.After(0.2, Crafting.ScanOpenProfession) else Crafting.ScanOpenProfession() end
 end)
 
 -- ---- The tab ----
-local lines, rows, offset = {}, {}, 0
+local lines, rows, offset, panelWidth = {}, {}, 0, 500
 
 -- The rows to show: each recipe, then each of its materials under it (user, 2026-11-15: "i dont see the mats needed under
 -- each item"). { {result = r} or {part = p, of = r} }.
@@ -236,241 +459,4 @@ function Crafting.CraftFor(result)
     if not (result and lv and lv.FindOpenRecipe) then return nil end
     local ok, found = pcall(lv.FindOpenRecipe, result.spell, result.name)
     return ok and found or nil
-end
-
-local function Have(id)
-    local lv = DufforthTweaksHelperLeveling
-    return lv and lv.BagCount and (tonumber((lv.BagCount(id))) or 0) or 0
-end
-
-local function SearchHere()
-    local where = DufforthTweaksHelperLeveling and DufforthTweaksHelperLeveling.Where and DufforthTweaksHelperLeveling.Where()
-    return where and (where.auction or where.merchant) and true or false
-end
-
-local function QualityColor(quality)
-    local c = ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[quality]
-    return c and c.hex or "|cff1eff00"
-end
-
-local SOURCE_WORDS = { vendor = L["vendor"], auction = L["auction"], crafted = L["you craft it"] }
-
-local function LearnText(result)
-    if result.known then return L["|cff40ff40you know it|r"] end
-    if result.learn == 0 then return L["trainer"] end
-    if result.learn and result.learn > 0 then return L["recipe item"] end
-    return L["how to learn not known"]
-end
-
-local function ShowRowTooltip(line)
-    local r = line.result
-    if not r then
-        local p = line.row and line.row.part
-        if p and GameTooltip.SetHyperlink then
-            GameTooltip:SetOwner(line, "ANCHOR_RIGHT"); GameTooltip:SetHyperlink("item:" .. p.id); GameTooltip:Show()
-        end
-        return
-    end
-    local Money = DufforthTweaksHelperDE.Money
-    GameTooltip:SetOwner(line, "ANCHOR_RIGHT")
-    if GameTooltip.SetHyperlink then GameTooltip:SetHyperlink("item:" .. r.product) end
-    GameTooltip:AddLine(" ")
-    GameTooltip:AddDoubleLine(L["Profit if you disenchant it"], (r.profit >= 0 and "|cff40ff40+" or "|cffff5555-") .. Money(math.abs(r.profit)) .. "|r", 0.45, 0.8, 1)
-    GameTooltip:AddDoubleLine(L["    Disenchant value (average)"], Money(r.value), 0.8, 0.8, 0.8, 1, 1, 1)
-    GameTooltip:AddDoubleLine(L["    Materials cost"], Money(r.cost), 0.8, 0.8, 0.8, 1, 1, 1)
-    if r.who then GameTooltip:AddDoubleLine(L["Disenchanting"], r.who == "self" and L["you disenchant it"] or L["mail to your enchanter"], 0.45, 0.8, 1, 1, 1, 1) end
-    GameTooltip:AddLine(L["Materials"], 0.45, 0.8, 1)
-    for _, part in ipairs(r.parts) do
-        local name = DufforthTweaksHelperDE.MaterialName(part.id)
-        GameTooltip:AddDoubleLine(string.format(L["    %dx %s |cff999999(%s)|r"], part.count, name, SOURCE_WORDS[part.source] or L["no price"]),
-            part.each and Money(part.each * part.count) or L["no price"], 0.8, 0.8, 0.8, 1, 1, 1)
-    end
-    local skill = r.skill > 0 and (r.profession .. " " .. r.skill) or (r.profession .. L[", skill not known"])
-    GameTooltip:AddDoubleLine(L["Needs"], skill, 0.45, 0.8, 1, 1, 1, 1)
-    local learn = r.known and L["You know it"] or r.learn == 0 and L["A profession trainer"]
-        or (r.learn and r.learn > 0) and DufforthTweaksHelperDE.MaterialName(r.learn) or L["Not known; check Wowhead"]
-    GameTooltip:AddDoubleLine(L["Learn from"], learn, 0.45, 0.8, 1, 1, 1, 1)
-    if r.ah then GameTooltip:AddDoubleLine(L["Or sell it on the auction house"], Money(r.ah * 0.95), 0.8, 0.8, 0.8, 1, 1, 1) end
-    GameTooltip:Show()
-end
-
-local function Draw()
-    for i, line in ipairs(lines) do
-        local row = i <= VisibleRows() and rows[i + offset] or nil
-        local r = row and row.result
-        line.row, line.result = row, r
-        line:SetShown(row ~= nil)
-        local Money = DufforthTweaksHelperDE.Money
-        local function icon(id) return (C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(id)) or (GetItemIcon and GetItemIcon(id)) or "Interface\\Icons\\INV_Misc_QuestionMark" end
-        -- Text anchored to the row, not the icon, so a small material icon doesn't squeeze its two lines together.
-        local function place(iconLeft, iconSize)
-            line.icon:ClearAllPoints(); line.icon:SetPoint("LEFT", iconLeft, 0); line.icon:SetSize(iconSize, iconSize)
-            local x = iconLeft + iconSize + 6
-            line.name:ClearAllPoints(); line.name:SetPoint("TOPLEFT", line, "TOPLEFT", x, -2)
-            line.sub:ClearAllPoints(); line.sub:SetPoint("BOTTOMLEFT", line, "BOTTOMLEFT", x, 3)
-        end
-        local craft = r and Crafting.CraftFor(r)
-        if line.craft then
-            line.craft.found = craft
-            if craft then line.craft:SetText(string.format(L["Craft (%d)"], craft.available or 0)) end
-            line.craft:SetShown(craft ~= nil)
-        end
-        if r then
-            place(2, 26)
-            line.icon:SetTexture(icon(r.product))
-            line.name:SetText(QualityColor(r.quality) .. r.name .. "|r")
-            line.sub:SetText(string.format("%s %s, %s", DufforthTweaksHelperLocale.Prof(r.profession), r.skill > 0 and r.skill or "?", LearnText(r)))
-            line.profit:SetText((r.profit >= 0 and "|cff40ff40+" or "|cffff5555-") .. Money(math.abs(r.profit)) .. "|r")
-            line.detail:SetText(L["cost "] .. Money(r.cost))
-        elseif row and row.part then
-            -- A material under its item, indented.
-            local p = row.part
-            place(26, 18)
-            line.icon:SetTexture(icon(p.id))
-            line.name:SetText(string.format("|cffffffff%dx|r %s %s", p.count, DufforthTweaksHelperDE.MaterialName(p.id), Crafting.HaveText(Have(p.id), p.count)))
-            line.sub:SetText(string.format("%s, %s", SOURCE_WORDS[p.source] or L["no price"], p.each and (Money(p.each) .. L[" each"]) or L["no price"]))
-            line.profit:SetText("")
-            line.detail:SetText(p.each and Money(p.each * p.count) or "")
-        end
-        -- Search at the auction house or a vendor, like the Leveling tab (user, 2026-11-15).
-        if line.search then line.search:SetShown(row ~= nil and SearchHere()) end
-    end
-    panel.up:SetEnabled(offset > 0)
-    panel.down:SetEnabled(offset + VisibleRows() < #rows)
-end
-
-function Crafting.Refresh()
-    if not panel or not panel:IsVisible() then return end
-    local options = DB()
-    local professions = DufforthTweaksHelper.Professions and DufforthTweaksHelper.Professions() or nil
-    local known = Crafting.Known()
-    local market = Market()
-    local results = Crafting.Recommend(professions or {}, known, options, market, DufforthTweaksHelperPrices)
-    rows = Crafting.DisplayRows(results)
-    offset = math.max(0, math.min(offset, #rows - VisibleRows()))
-    for _, box in ipairs(panel.boxes) do box:SetChecked(options[box.key] and true or false) end
-
-    local mine, unchecked, crafting = {}, {}, false
-    for name, rank in pairs(professions or {}) do
-        mine[#mine + 1] = name .. " " .. rank
-        for _, gear in ipairs({ "Blacksmithing", "Engineering", "Leatherworking", "Tailoring" }) do
-            if gear == name then
-                crafting = true
-                if not known.scanned[name] then unchecked[#unchecked + 1] = name end
-            end
-        end
-    end
-    table.sort(mine)
-    local text = L["Your professions: "] .. (#mine > 0 and table.concat(mine, ", ") or L["none found"])
-    if #unchecked > 0 then
-        table.sort(unchecked)
-        text = text .. L["\n|cffffd100Open your "] .. table.concat(unchecked, " and ") .. L[" window once to read your recipes.|r"]
-    end
-    panel.status:SetText(text)
-
-    local empty = ""
-    if not professions then
-        empty = L["The game didn't share your professions. Open this tab again in a moment."]
-    elseif not crafting then
-        empty = L["None of your professions make gear that can be disenchanted. Those are "] .. GEAR_PROFESSIONS .. "."
-    elseif not (DufforthTweaksHelperPrices and DufforthTweaksHelperPrices[market]) then
-        empty = L["This download has no prices for your market ("] .. market .. L["). Download the addon again from the Forever Prices page."]
-    elseif #results == 0 and results.hidden > 0 then
-        empty = string.format(L["Recipes hidden: %d. They are Bind on Pickup, so you can't mail them to an enchanter, and this character's Enchanting can't disenchant them."], results.hidden)
-    elseif #results == 0 then
-        empty = options.onlyProfit and L["Nothing you can craft makes a profit when disenchanted right now. Untick \"Only profitable\" to see the rest."]
-            or L["No recipes match. Try \"Show recipes above my skill\"."]
-    end
-    panel.empty:SetText(empty)
-    local count = #results > 0 and string.format(L["%d recipes, best profit first"], #results) or ""
-    if count ~= "" and results.hidden > 0 then count = count .. string.format(L[". %d hidden: Bind on Pickup"], results.hidden) end
-    panel.count:SetText(count)
-    Draw()
-end
-
-local function Check(parent, x, y, key, text, tip)
-    local box = CreateFrame("CheckButton", nil, parent, "UICheckButtonTemplate")
-    box:SetSize(22, 22)
-    box:SetPoint("TOPLEFT", x, y)
-    box.key = key
-    local label = box:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    label:SetPoint("LEFT", box, "RIGHT", 2, 0)
-    label:SetText(text)
-    box:SetScript("OnClick", function(self)
-        DB()[key] = self:GetChecked() and true or false
-        offset = 0
-        Crafting.Refresh()
-    end)
-    box:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:SetText(tip, 1, 1, 1, 1, true)
-        GameTooltip:Show()
-    end)
-    box:SetScript("OnLeave", function() GameTooltip:Hide() end)
-    return box
-end
-
--- Builds the tab's content inside `parent` (the window's Crafting tab).
-function Crafting.BuildPanel(parent, width)
-    panel = parent
-    panel.status = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    panel.status:SetPoint("TOPLEFT", 6, -4); panel.status:SetWidth(width - 12); panel.status:SetJustifyH("LEFT")
-    panel.boxes = {
-        Check(parent, 4, -34, "onlyKnown", L["Only recipes I know"], L["Hides recipes you don't know yet, once you've opened that profession's window. Untick to see what's worth learning."]),
-        Check(parent, 150, -34, "onlyProfit", L["Only profitable"], L["Hides recipes whose materials cost more than the disenchant materials are worth."]),
-        Check(parent, 270, -34, "showHigher", L["Above my skill"], L["Also shows recipes that need more skill than you have."]),
-    }
-    panel.count = parent:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    panel.count:SetPoint("TOPLEFT", 8, -60)
-    panel.up = DufforthTweaksHelper.ArrowButton(parent, "up", function() offset = math.max(0, offset - VisibleRows()); Draw() end)
-    panel.up:SetPoint("TOPRIGHT", -30, -56)
-    panel.down = DufforthTweaksHelper.ArrowButton(parent, "down", function() offset = math.min(offset + VisibleRows(), math.max(0, #rows - VisibleRows())); Draw() end)
-    panel.down:SetPoint("LEFT", panel.up, "RIGHT", 4, 0)
-    panel.empty = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    panel.empty:SetPoint("TOPLEFT", 12, -100); panel.empty:SetWidth(width - 24); panel.empty:SetJustifyH("LEFT")
-
-    for i = 1, MAX_ROWS do
-        local line = CreateFrame("Button", nil, parent)
-        line:SetSize(width - 8, ROW_HEIGHT)
-        line:SetPoint("TOPLEFT", 4, -80 - (i - 1) * ROW_HEIGHT)
-        line:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
-        line.icon = line:CreateTexture(nil, "ARTWORK")
-        line.icon:SetSize(26, 26); line.icon:SetPoint("LEFT", 2, 0)
-        line.name = line:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-        line.name:SetPoint("TOPLEFT", line.icon, "TOPRIGHT", 6, 0); line.name:SetWidth(width - 140); line.name:SetJustifyH("LEFT")
-        line.sub = line:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-        line.sub:SetPoint("BOTTOMLEFT", line.icon, "BOTTOMRIGHT", 6, 0); line.sub:SetWidth(width - 140); line.sub:SetJustifyH("LEFT")
-        line.profit = line:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-        line.profit:SetPoint("TOPRIGHT", -4, -2); line.profit:SetJustifyH("RIGHT")
-        line.detail = line:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-        line.detail:SetPoint("BOTTOMRIGHT", -4, 3); line.detail:SetJustifyH("RIGHT")
-        line.search = CreateFrame("Button", nil, line, "UIPanelButtonTemplate")
-        line.search:SetSize(56, 18); line.search:SetPoint("RIGHT", line, "RIGHT", -80, 0); line.search:SetText(L["Search"])
-        line.search:SetScript("OnClick", function()
-            local id, need = Crafting.SearchItem(line.row)
-            local lv = DufforthTweaksHelperLeveling
-            if id and lv and lv.SearchRow then pcall(lv.SearchRow, { part = { id = id, count = need }, partOf = { crafts = 1 } }) end
-        end)
-        line.search:Hide()
-        -- Craft one, while the profession window is open (user, 2026-11-15: "craft to DE does not have a craft button").
-        line.craft = CreateFrame("Button", nil, line, "UIPanelButtonTemplate")
-        line.craft:SetSize(72, 18); line.craft:SetPoint("RIGHT", line.search, "LEFT", -4, 0); line.craft:SetText(L["Craft"])
-        line.craft:SetScript("OnClick", function()
-            local c = line.craft.found
-            if c and c.craft then pcall(c.craft, 1) end
-        end)
-        line.craft:Hide()
-        line:SetScript("OnEnter", ShowRowTooltip)
-        line:SetScript("OnLeave", function() GameTooltip:Hide() end)
-        line:EnableMouseWheel(true)
-        line:SetScript("OnMouseWheel", function(_, delta)
-            offset = math.max(0, math.min(offset - delta, #rows - VisibleRows()))
-            Draw()
-        end)
-        lines[i] = line
-    end
-    local note = parent:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    note:SetPoint("BOTTOMLEFT", 6, 4); note:SetWidth(width - 12); note:SetJustifyH("LEFT")
-    note:SetText(L["Profit = average disenchant value minus materials. Vendor materials always use the vendor's price. Hover a row for details."])
-    parent:HookScript("OnShow", Crafting.Refresh)
 end

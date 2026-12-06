@@ -217,7 +217,7 @@ g.COMBAT = True
 g.BUFFS = lua.table_from([])
 check("no edits in combat", update() is False and W.state.pending is True and g.EDITS == edits)
 g.COMBAT = False
-handler = [f for f in g.FRAMES.values() if f.events["SPELLS_CHANGED"]][0]
+handler = [f for f in g.FRAMES.values() if f.events["SPELLS_CHANGED"] and f.events["UPDATE_SHAPESHIFT_FORMS"]][0]
 handler.scripts["OnEvent"](handler, "PLAYER_REGEN_ENABLED")
 check("leaving combat writes it", g.EDITS == edits + 1 and W.state.pending is False)
 
@@ -510,7 +510,7 @@ ActionButton5 = CreateFrame("Button", "ActionButton5"); ActionButton5.action = 5
 ActionButton6 = CreateFrame("Button", "ActionButton6"); ActionButton6.action = 6
 """)
 W.RefreshButtons()
-ov = [(b, o) for b, o in W.overlays.items()]
+ov = [(b, o) for b, o in g.DufforthTweaksHelperOneButton.overlays.items()]
 check("the button holding the macro gets an overlay", len(ov) == 1 and ov[0][0].name == "ActionButton5" and ov[0][1].active)
 
 # ---- Charge in other stances (talents) ----
@@ -600,9 +600,10 @@ tries = list(last.tries.values())
 check("the pull is kept (Charge tried 2 s before combat)", "-2.0 S Charge" in tries and "-2.0 E Out of range." in tries)
 check("each try in the fight: sent, failed, error", "1.0 S Rend" in tries and "1.0 F Rend" in tries and "1.0 E Not enough rage" in tries)
 check("tries are counted per spell", last.tried["Rend"]["S"] == 1 and last.tried["Rend"]["F"] == 1)
-lua.execute("GetActionInfo = function(slot) if slot == 5 then return 'macro', 1, nil end end; GetActionText = function(slot) return slot == 5 and 'DTH Warrior' or nil end")
+lua.execute("GetActionInfo = function(slot) if slot == 5 then return 'macro', 1, nil end end; GetActionText = function(slot) return slot == 5 and 'DTH Button' or nil end")
 W.RefreshButtons()
-check("the action bar facts are saved for the log", "5=1" in g.DufforthTweaksHelperDB.warrior.debug.buttons)
+check("the button named DTH Button gets the one engine's picture",
+      any(b.name == "ActionButton5" and o.active for b, o in g.DufforthTweaksHelperOneButton.overlays.items()))
 
 # ---- The game's damage meter (discovery) ----
 W.Options().log = True

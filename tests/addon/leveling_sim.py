@@ -310,6 +310,55 @@ even = lua.eval("PLAN(1, 40)")
 check("profit doesn't make you spend a hundred times more", even == "Loses 1-40", even)
 lua.execute("DufforthTweaksHelperLevelRecipes = KEEP; PRICES[951], SOLD[951] = nil")
 
+# Staying with a recipe (user, 2026-12-06: "if there is a recipe good enough to craft more times why i should be
+# changing?"): a switch must save more than 10% of its span plus a floor; a grey recipe or a much cheaper one switches.
+lua.execute("""KEEP = DufforthTweaksHelperLevelRecipes
+DufforthTweaksHelperLevelRecipes = {
+  { 60, 2, 1, 70, 90, 800, 1, 0, "Stay", "s", 0, { 1, 10 } },     -- 100c, orange to 70
+  { 61, 2, 30, 70, 90, 801, 1, 0, "Near", "s", 0, { 1, 9 } },     -- 90c from 30: saves only 10c a point
+}""")
+stay = lua.eval("PLAN(1, 70, { unlearned = true, resale = false })")
+check("switch penalty: a recipe that saves only a little is not worth changing to", stay == "Stay 1-70", stay)
+check("switch penalty: the step says what the next option would save", lua.eval("P.steps[1].why.kept.name") == "Near" and lua.eval("P.steps[1].why.kept.saving") == 400,
+      (lua.eval("P.steps[1].why.kept.name"), lua.eval("P.steps[1].why.kept.saving")))
+check("switch penalty: cost per point, crafts and range are shown", lua.eval("P.steps[1].why.points") == 69 and lua.eval("P.steps[1].why.from") == 1 and abs(lua.eval("P.steps[1].why.perPoint") - 100) < 1e-6,
+      lua.eval("P.steps[1].why.perPoint"))
+lua.execute("DufforthTweaksHelperLevelRecipes[2][12] = { 1, 4 }")  # 40c: much cheaper
+cheap = lua.eval("PLAN(1, 70, { unlearned = true, resale = false })")
+check("a much cheaper recipe is switched to", cheap == "Stay 1-30, Near 30-70", cheap)
+check("no 'kept' note when the plan did switch", lua.eval("P.steps[1].why.kept") is None)
+lua.execute("""DufforthTweaksHelperLevelRecipes = {
+  { 62, 2, 1, 30, 40, 802, 1, 0, "Soon grey", "s", 0, { 1, 10 } },  -- 100c, gray at 40
+  { 63, 2, 30, 60, 90, 803, 1, 0, "Lasts", "s", 0, { 1, 11 } },     -- 110c, opens at 30, lasts
+}""")
+grey = lua.eval("PLAN(1, 60, { unlearned = true, resale = false })")
+check("a recipe that goes grey is left for the next one", grey.startswith("Soon grey 1-") and "Lasts" in grey and lua.eval("P.steps[1].to") <= 40, grey)
+lua.execute("table.remove(DufforthTweaksHelperLevelRecipes)")
+lua.eval("PLAN(1, 40, { unlearned = true, resale = false })")
+check("a step that runs to its recipe's gray point says it ends there", lua.eval("P.steps[1].why.ends") == "gray", lua.eval("P.steps[1].why.ends"))
+
+# Expected crafts from the skill-up chance: one recipe, yellow 50, gray 70, points 50 to 60.
+lua.execute("""DufforthTweaksHelperLevelRecipes = { { 64, 2, 1, 50, 70, 804, 1, 0, "Only", "s", 0, { 1, 10 } } }""")
+lua.eval("PLAN(50, 60, { unlearned = true, resale = false })")
+expected = sum(20 / (70 - at) for at in range(50, 60))
+check("expected crafts add 1 / chance for each point", lua.eval("P.steps[1].why.crafts") == int(-(-(expected - 0.01) // 1)) and abs(lua.eval("P.crafts") - lua.eval("P.steps[1].why.crafts")) < 1e-9,
+      (expected, lua.eval("P.crafts")))
+
+# Resale only for fast sellers that really profit; otherwise vendor or disenchant, never slow auction sales.
+lua.execute("""DufforthTweaksHelperLevelRecipes = { { 65, 2, 1, 60, 90, 805, 1, 30, "Sells", "s", 0, { 1, 10 } } }
+PRICES[805] = 130; SOLD[805] = { 7000 }""")
+S = lua.eval("{ DufforthTweaksHelperLeveling.Sale(R(65), PRICES, SOLD, 100) }")
+check("resale: a fast seller that beats the materials by 15% counts at the auction price after the cut", abs(S[2] - 123.5) < 1e-6 and S[4] == "auction", S)
+lua.execute("PRICES[805] = 120")
+S = lua.eval("{ DufforthTweaksHelperLeveling.Sale(R(65), PRICES, SOLD, 100) }")
+check("resale: a fast seller without a good profit counts at the vendor's price", S[2] is None and S[1] == 30, S)
+lua.execute("PRICES[805] = 130; SOLD[805] = { 19 }")
+S = lua.eval("{ DufforthTweaksHelperLeveling.Sale(R(65), PRICES, SOLD, 100) }")
+check("resale: a slow seller counts at the vendor's price, never the auction", S[2] is None and S[1] == 30, S)
+lua.eval("PLAN(1, 60, { unlearned = true, resale = true })")
+check("resale: the plan's money back for a slow seller is the vendor's", lua.eval("P.resale") == lua.eval("P.crafts * 30") or lua.eval("P.steps[1].back") == lua.eval("P.steps[1].crafts * 30"), lua.eval("P.steps[1].back"))
+lua.execute("DufforthTweaksHelperLevelRecipes = KEEP; PRICES[805], SOLD[805] = nil")
+
 # Reading professions and the cap.
 check("reads skill and cap", lua.eval('DufforthTweaksHelperLeveling.ReadProfessions().Tailoring.rank') == 40 and lua.eval('DufforthTweaksHelperLeveling.ReadProfessions().Tailoring.max') == 75)
 check("faction side", lua.eval("DufforthTweaksHelperLeveling.Side()") == "H")
@@ -907,6 +956,16 @@ ui_lua.execute("DufforthTweaksHelperLevelRanks = {}; AT(225)")
 check("no trainer data: still says what to do, with 'an' before Alchemy", "Train Artisan at an Alchemy trainer" in ui_lua.eval("NAMES()"), ui_lua.eval("NAMES()")[:200])
 ui_lua.execute("REALRECIPES = DufforthTweaksHelperLevelRecipes; DufforthTweaksHelperLevelRecipes = {}; AT(225)")
 check("nothing to plan past the cap: the line says why", "No recipe with prices gives points at 225" in ui_lua.eval("NAMES()"), ui_lua.eval("NAMES()")[:300])
+
+# A full profession (user, 2026-12-06: "when i finished my profesion keep showing what i did"): the tab says so, keeps
+# the earlier steps and lists what pays, with no error.
+ui_lua.execute("DufforthTweaksHelperLevelRecipes = REALRECIPES; DufforthTweaksHelperLevelRanks = nil")
+ui_lua.execute('SKILLS = { { "Tailoring", false, false, 300, 0, 0, 300 } }; DufforthTweaksHelperCrafting.Known().spells = {}; DufforthTweaksHelperLeveling.Refresh()')
+texts = ui_lua.eval("TEXTS()")
+check("full profession: no error, says the profession is full", "hit an error" not in texts and "Profession full" in texts, texts[:300])
+check("full profession: shows the section for recipes that pay", "Recipes that pay now" in texts, texts[:300])
+ui_lua.execute("SKILLS = { { 'Tailoring', false, false, 40, 0, 0, 75 } }; DufforthTweaksHelperLeveling.Refresh()")
+check("a plan row is numbered", "Step 1" in ui_lua.eval("TEXTS()"), ui_lua.eval("TEXTS()")[:300])
 
 print(f"\n{len(fails)} failed" if fails else "\nall passed")
 sys.exit(1 if fails else 0)

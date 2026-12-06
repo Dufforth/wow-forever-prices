@@ -178,6 +178,11 @@ check("low health: a heal prompt (Regrowth first)", p[0] == "Regrowth", p)
 p = D.OwnKeyPrompt(f, lambda n: True, False, None)
 check("health hidden: no heal prompt", p is None, p)
 
+# ---- One engine for every class (user, 2026-12-06: "merge it ... for all clasess") ----
+check("engine: the druid rules feed the one engine", lua.eval("DufforthTweaksHelperOneButton.rules.DRUID ~= nil and DufforthTweaksHelperOneButton.Rules() == DufforthTweaksHelperOneButton.rules.DRUID"))
+check("engine: it writes the shared DTH Button macro", D.MACRO_NAME == "DTH Button", D.MACRO_NAME)
+check("engine: the icon's pick is the button's next press", lua.eval("(function() local s = DufforthTweaksHelperOneButton.ClassRules().pick(); return s == (DufforthTweaksHelperDruid.Pick(DufforthTweaksHelperDruid.Facts())) end)()"))
+
 if fails:
     sys.exit(f"{len(fails)} failed")
 print("all passed")

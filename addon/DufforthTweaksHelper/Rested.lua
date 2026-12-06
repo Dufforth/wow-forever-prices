@@ -286,7 +286,8 @@ R.CLASS_COORDS = { WARRIOR = { 0, 0.25, 0, 0.25 }, MAGE = { 0.25, 0.5, 0, 0.25 }
 -- Puts the class's icon on `tex`; hides it when the class is not known yet (an alt saved by an older version).
 function R.SetClassIcon(tex, class)
     local c = class and R.CLASS_COORDS[class]
-    if not c then tex:Hide(); return end
+    local S = DufforthTweaksHelperSettings
+    if not c or (S and not S.On("icons")) then tex:Hide(); return end -- Settings: icons can be off
     tex:SetTexture(R.CLASS_ICONS); tex:SetTexCoord(c[1], c[2], c[3], c[4]); tex:Show()
 end
 
@@ -592,8 +593,8 @@ function R.BuildPanel(page, width)
             tips[#tips + 1] = string.format(L["Rest full: %s"], table.concat(marked, ", "))
         end
         if #repost > 0 then
-            parts[#parts + 1] = R.Paint("full", string.format(L["Repost auctions: %d"], #repost))
-            tips[#tips + 1] = string.format(L["Repost auctions: %s"], table.concat(repost, ", "))
+            parts[#parts + 1] = R.Paint("full", string.format(L["Check mail: %d"], #repost))
+            tips[#tips + 1] = string.format(L["Check mail: %s"], table.concat(repost, ", "))
         end
         if ready > 0 then
             local names = {}

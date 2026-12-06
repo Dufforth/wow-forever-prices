@@ -36,6 +36,7 @@ end
 GameTooltip = tooltip("GameTooltip")
 CreateFrame = function() local f = { events = {}, scripts = {} }; function f:RegisterEvent(e) self.events[e] = true end; function f:SetScript(k, v) self.scripts[k] = v end; MOD_FRAME = f; return f end
 DufforthTweaksHelper = { MarketName = function() return "forever.normal.horde.us" end }
+DufforthTweaksHelperSold = { ["forever.normal.horde.us"] = { [7] = { 50, 10 }, [8] = { 100, 10 }, [20] = { 3, 0 } } }
 DufforthTweaksHelperPrices = { at = NOW - 3600, ["forever.normal.horde.us"] = { [11083] = 1000, [11082] = 4000, [11084] = 6000, [20725] = 90000 } }
 """
 
@@ -147,6 +148,18 @@ check("materials: auction house vs vendor for everyone", texts[0] == "Best: Auct
 check("materials: no disenchant line", not any("Disenchant" in t for t in texts), texts)
 cloth.id = 9
 check("no auction price and can't be disenchanted: no lines", tip(cloth)[0] is None)
+# Rarely bought items are never advised for the auction house (user, 2026-12-06).
+check("sales bar is exposed as a constant", DE.MIN_AH_SALES_PER_WEEK == 20)
+check("sells often: enough sales last week", DE.SellsOften(7, market) is True and DE.SellsOften(20, market) is False and DE.SellsOften(999, market) is False)
+rare = item(2, 30, 4); rare.id = 20; rare.sellPrice = 50
+shipped[market][20] = 100000
+texts, lines, advice = tip(rare)
+check("barely sells: advice is disenchant or vendor, never the auction house", advice.key in ("de", "vendor") and texts[0] != "Best: Auction house", texts)
+check("barely sells: the auction line says why it is not advised", "  Auction house (sells rarely, not advised)" in texts, texts)
+rare.sellPrice = 999999
+check("barely sells and a vendor pays most: vendor", tip(rare)[2].key == "vendor")
+rare.id = 999
+check("no sales data at all counts as barely sells", tip(rare)[2].key != "ah")
 check("cloth without a price gets no lines", DE.TooltipLines(item(1, 5, 7), market, shipped, 1000000, None) is None)
 
 shipped.at = 1000000 - 3 * 86400

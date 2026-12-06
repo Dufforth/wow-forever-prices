@@ -1,29 +1,36 @@
--- Paladin one-button helper, built like the Druid one (Druid.lua) on the same proven macro rules:
+-- The paladin's rules for the One-button helper (OneButton.lua: one switch, the shared DTH Button macro and the one
+-- next-spell icon for every class), built like the Druid ones (Druid.lua) on the same proven macro rules:
 --  * on each press the game tries only the FIRST matching spell that uses the global cooldown;
 --  * "/castsequence ... X,nil" casts X once and then is skipped; reset=combat starts it over;
 --  * a castsequence step moves only when its spell is cast (a refused one stays).
--- The button is a loop: Seal, then Judgement when it's ready (the press does nothing else while
--- Judgement is cooling down), then Seal again. Hammer of Justice, a self heal and a manual re-Seal
--- sit on modifiers (Shift, Ctrl, Alt); Lay on Hands stays on its own key (the icon asks for it).
--- Out of combat the first presses put up your Aura and Blessing. The addon never casts.
--- The fight log (DufforthTweaksHelperDB.paladin.fights) comes from the Hunter/Druid one: every
--- cast, each error, mana, how long the Seal and the Judgement were up (not yet checked in game).
+-- Judgement does NOT use up the Seal on Forever (user, 2026-12-02), and a Seal lasts 30 seconds. A macro
+-- can't see buffs or time, so Holy Strike (10 s cooldown) is the clock: the sequence casts the Seal again
+-- after the 4th Holy Strike (about 31 s later). The addon rewrites the macro out of combat to match the
+-- time your Seal has left: fewer Holy Strikes before the next Seal, none once it has faded. Judgement
+-- (8 s, talent) is off the global cooldown, so one press casts both when both are ready.
+-- Hammer of Justice, a self heal and Consecration sit on modifiers (Shift, Ctrl, Alt; the icon asks for
+-- Alt when 2+ enemies fight, a macro can't count them); Lay on Hands
+-- stays on its own key (the icon asks for it). Out of combat the first presses put up your Aura and
+-- Blessing. The addon never casts. The fight log (DufforthTweaksHelperDB.paladin.fights) comes from
+-- the Hunter/Druid one: every cast, each error, mana, how long the Seal and the Judgement were up.
 
 local L = DufforthTweaksHelperL or setmetatable({}, { __index = function(_, k) return k end })
 DufforthTweaksHelperPaladin = DufforthTweaksHelperPaladin or {}
 local P = DufforthTweaksHelperPaladin
 local W = DufforthTweaksHelperWarrior
+local OB = DufforthTweaksHelperOneButton
 
-local MACRO_NAME = "DTH Paladin"
-local MACRO_ICON = "INV_MISC_QUESTIONMARK"
-local MACRO_LIMIT = 255
+local MACRO_NAME = OB.MACRO_NAME -- the shared One-button macro (OneButton.lua)
+local MACRO_LIMIT = OB.MACRO_LIMIT
 P.MACRO_NAME, P.MACRO_LIMIT = MACRO_NAME, MACRO_LIMIT
 
 local HEALS = { "Flash of Light", "Holy Light" }
-local AURAS = { "Devotion Aura" }
+local AURAS = { "Retribution Aura" } -- damage button: never Devotion (user, 2026-12-04)
 local BLESSINGS = { "Blessing of Might" }
 local HEAL_BELOW, LAY_BELOW = 35, 15 -- percent of your health
-P.OFF_GCD = {} -- nothing in the button is off the global cooldown (unproven for Judgement: the log will show)
+local SEAL_SECONDS, SEAL_MARGIN, JUDGEMENT_SECONDS = 30, 2, 8 -- a Seal lasts 30 seconds; Judgement debuff (estimate)
+local STRIKE_SECONDS, SEAL_STRIKES = 10, 4 -- the Seal comes back after this many Holy Strikes
+P.OFF_GCD = { ["Judgement"] = true } -- cast 0.9 s after a Seal in the logs: not on the global cooldown
 local ON_SWING = {}
 
 local function DB()
@@ -31,11 +38,8 @@ local function DB()
     local db = DufforthTweaksHelperDB
     db.paladin = db.paladin or {}
     local o = db.paladin
-    if o.enabled == nil then o.enabled = true end
-    if o.hint == nil then o.hint = true end
     if o.log == nil then o.log = true end
-    if o.buttonIcon == nil then o.buttonIcon = true end
-    if o.command == nil then o.command = false end -- Seal of Command instead of Righteousness
+    if o.righteous == nil then o.righteous = false end -- Seal of Righteousness instead of Command (cheaper)
     o.debug = o.debug or {}
     o.debug.errors = o.debug.errors or {}
     o.fights = o.fights or {}
@@ -75,10 +79,6 @@ local function SpellUsable(name)
     if IsUsableSpell then return IsUsableSpell(name) end
     return false
 end
-local function SpellIcon(name)
-    if C_Spell and C_Spell.GetSpellTexture then return C_Spell.GetSpellTexture(name) end
-    return GetSpellTexture and GetSpellTexture(name)
-end
 local function SpellInRange(name)
     local result
     if C_Spell and C_Spell.IsSpellInRange then result = C_Spell.IsSpellInRange(name, "target")
@@ -92,12 +92,12 @@ end
 
 -- ---- Building the macro (pure: no game calls) ----
 
--- The Seal the button keeps up: Command when you chose it and know it, else Righteousness, else
+-- The Seal the button uses: Command (what you cast in the logs) unless you chose Righteousness, else
 -- whichever you know.
-function P.SealName(known, preferCommand)
-    if preferCommand and known["Seal of Command"] then return "Seal of Command" end
-    if known["Seal of Righteousness"] then return "Seal of Righteousness" end
+function P.SealName(known, preferRighteous)
+    if preferRighteous and known["Seal of Righteousness"] then return "Seal of Righteousness" end
     if known["Seal of Command"] then return "Seal of Command" end
+    if known["Seal of Righteousness"] then return "Seal of Righteousness" end
     return nil
 end
 
@@ -105,24 +105,25 @@ local function FirstKnown(known, names, skip)
     for _, name in ipairs(names) do if known[name] and not (skip and skip[name]) then return name end end
 end
 
--- options: command (prefer Seal of Command), skip = { [spell] = true } (left out to fit), compact
+-- options: righteous (prefer Righteousness), strikes (Holy Strikes left before the Seal is due; 0 or nil:
+-- cast it now), skip = { [spell] = true } (left out to fit), compact
 -- (no space after "]").
 function P.BuildLines(known, options)
     options = options or {}
     local skip = options.skip or {}
     local out = { "/targetenemy [noharm][dead]", "/startattack" } -- the first press picks the nearest enemy
-    local seal = P.SealName(known, options.command)
+    local seal = P.SealName(known, options.righteous)
     local prep = {}
     local aura, blessing = FirstKnown(known, AURAS, skip), FirstKnown(known, BLESSINGS, skip)
     if aura then prep[#prep + 1] = aura end
     if blessing then prep[#prep + 1] = blessing end
 
-    -- Modifier keys, one line: Shift stuns, Ctrl heals you, Alt puts the Seal back up by hand.
+    -- Modifier keys, one line: Shift stuns, Ctrl heals you, Alt is Consecration (2+ enemies: the icon says so).
     local keys = {}
     if known["Hammer of Justice"] and not skip["Hammer of Justice"] then keys[#keys + 1] = "[mod:shift] Hammer of Justice" end
     local heal = FirstKnown(known, HEALS, skip)
     if heal then keys[#keys + 1] = "[mod:ctrl,target=player] " .. heal end
-    if seal and not skip["Seal key"] then keys[#keys + 1] = "[mod:alt] " .. seal end
+    if known["Consecration"] and not skip["Consecration key"] then keys[#keys + 1] = "[mod:alt] Consecration" end
     if #keys > 0 then out[#out + 1] = "/cast " .. table.concat(keys, ";") end
 
     -- Out of combat only: Aura then Blessing on yourself, again after 5 minutes without a press.
@@ -130,12 +131,24 @@ function P.BuildLines(known, options)
         out[#out + 1] = "/castsequence [nocombat,target=player] reset=300 " .. table.concat(prep, ",") .. ",nil"
     end
 
-    -- The loop: Seal, Judgement when it is ready, Seal again.
-    if seal and known["Judgement"] then
-        out[#out + 1] = "/castsequence reset=combat " .. seal .. ",Judgement"
-    elseif seal then -- before Judgement (level 4): the Seal once a fight
-        out[#out + 1] = "/castsequence reset=combat " .. seal .. ",nil"
+    -- The fight. With Holy Strike: a loop of one Seal and four strikes, starting where your Seal is now.
+    local strikes = math.min(options.strikes or 0, SEAL_STRIKES)
+    local fight
+    if seal and known["Holy Strike"] then
+        local steps = {}
+        for _ = 1, strikes do steps[#steps + 1] = "Holy Strike" end
+        steps[#steps + 1] = seal
+        for _ = 1, SEAL_STRIKES - strikes do steps[#steps + 1] = "Holy Strike" end
+        fight = "/castsequence reset=combat " .. table.concat(steps, ",")
+    elseif seal and strikes == 0 then
+        fight = "/castsequence reset=combat " .. seal .. ",nil"
+    elseif known["Holy Strike"] then
+        fight = "/cast Holy Strike"
     end
+    -- Judgement first: off the global cooldown, so one press casts it and the strike (or Seal) together;
+    -- a refused line doesn't stop the next one (logs).
+    if known["Judgement"] then out[#out + 1] = "/cast Judgement" end
+    if fight then out[#out + 1] = fight end
 
     if options.compact then
         for i, line in ipairs(out) do out[i] = (string.gsub(line, "%] ", "]")) end
@@ -144,14 +157,14 @@ function P.BuildLines(known, options)
 end
 
 -- Least important parts go first when the macro is too long.
-P.DROP_FIRST = { "Devotion Aura", "Blessing of Might", "Flash of Light", "Holy Light", "Seal key" }
+P.DROP_FIRST = { "Blessing of Might", "Retribution Aura", "Flash of Light", "Holy Light", "Consecration key" }
 
 -- Lines that fit in 255 characters, and the names left out.
 function P.Fit(known, options)
     options = options or {}
     local skip, dropped = {}, {}
     local function try(compact)
-        local lines = P.BuildLines(known, { command = options.command, skip = skip, compact = compact })
+        local lines = P.BuildLines(known, { righteous = options.righteous, strikes = options.strikes, skip = skip, compact = compact })
         return lines, #table.concat(lines, "\n")
     end
     local lines, size = try(false)
@@ -160,7 +173,7 @@ function P.Fit(known, options)
     if size <= MACRO_LIMIT then return lines, dropped end
     for _, name in ipairs(P.DROP_FIRST) do
         if size <= MACRO_LIMIT then break end
-        if known[name] or name == "Seal key" then
+        if known[name] or name == "Consecration key" then
             skip[name] = true
             dropped[#dropped + 1] = name
             lines, size = try(true)
@@ -178,22 +191,16 @@ function P.Update()
     local state = P.state
     if not P.IsPaladin() then state.status = L["Only for paladins."]; return false end
     local options = DB()
-    if not options.enabled then state.status = L["Off."]; return false end
+    if not OB.On() then state.status = L["Off."]; return false end
     if Lockdown() then state.pending = true; return false end
     state.pending = false
     local known = W.KnownSpells()
-    local lines, dropped = P.Fit(known, { command = options.command })
+    local strikes = P.SealStrikes()
+    local lines, dropped = P.Fit(known, { righteous = options.righteous, strikes = strikes })
     local body = table.concat(lines, "\n")
-    state.known, state.lines, state.dropped = known, lines, dropped
+    state.known, state.lines, state.dropped, state.strikes = known, lines, dropped, strikes
     if body == state.body then return false end -- unchanged: don't reset the sequences
-    local index = GetMacroIndexByName(MACRO_NAME)
-    local ok, err
-    if index and index > 0 then
-        ok, err = pcall(EditMacro, index, MACRO_NAME, MACRO_ICON, body)
-    else
-        ok, err = pcall(CreateMacro, MACRO_NAME, MACRO_ICON, body, true)
-        if ok and (not err or err == 0) then ok, err = false, L["no free character macro slot"] end
-    end
+    local ok, err = OB.SaveMacro(MACRO_NAME, body)
     if not ok then
         state.status = L["|cffff5555Couldn't save the macro: "] .. tostring(err) .. "|r"
         return false
@@ -214,11 +221,7 @@ function P.SafeUpdate()
     return ok and result
 end
 
-function P.PickUp()
-    if Lockdown() then return end
-    P.SafeUpdate()
-    if PickupMacro then PickupMacro(MACRO_NAME) end
-end
+function P.PickUp() OB.PickUp() end
 
 -- ---- Reading auras: the Seal on you, the Judgement on your target ----
 
@@ -240,11 +243,24 @@ local function AuraNames(unit, filter)
     return names
 end
 
-function P.SealUp()
+-- When you last cast a Seal / Judgement yourself (GetTime). Procs of Seal of Command have the same name
+-- but no "sent" event, so only a cast the addon saw being sent counts.
+P.sealAt, P.judgeAt = nil, nil
+local sealSent
+
+function P.HasAura(wanted)
+    for _, name in ipairs(AuraNames("player", "HELPFUL")) do
+        if name == wanted then return true end
+    end
+    return false
+end
+
+function P.SealUp(margin)
     for _, name in ipairs(AuraNames("player", "HELPFUL")) do
         if string.find(name, "^Seal of") then return true end
     end
-    return false
+    -- in a fight the game hides auras from addons: go by the cast time
+    return P.sealAt ~= nil and GetTime() - P.sealAt < SEAL_SECONDS - (margin or SEAL_MARGIN)
 end
 
 function P.JudgementUp()
@@ -252,7 +268,40 @@ function P.JudgementUp()
     for _, name in ipairs(AuraNames("target", "HARMFUL")) do
         if string.find(name, "^Judg") then return true end
     end
-    return false
+    return P.judgeAt ~= nil and GetTime() - P.judgeAt < JUDGEMENT_SECONDS
+end
+
+-- Holy Strikes that fit before your Seal fades (the first at the pull, then every 10 s): the Seal is due
+-- after them. 0: it has faded, cast it first.
+-- Out of combat the Seal's aura is readable with its end time: more exact than the last cast, and the only
+-- source after a /reload with a Seal already up.
+function P.ReadSealTime()
+    if Lockdown() or not (C_UnitAuras and C_UnitAuras.GetAuraDataByIndex) then return end
+    for i = 1, 40 do
+        local ok, data = pcall(C_UnitAuras.GetAuraDataByIndex, "player", i, "HELPFUL")
+        local name = ok and data and Plain(data.name)
+        if type(name) ~= "string" then return end
+        local ends = Plain(data.expirationTime)
+        if string.find(name, "^Seal of") and type(ends) == "number" and ends > 0 then
+            P.sealAt = ends - SEAL_SECONDS
+            return
+        end
+    end
+end
+
+function P.SealStrikes()
+    P.ReadSealTime()
+    if not P.SealUp() then return 0 end
+    if not P.sealAt then return SEAL_STRIKES end
+    local left = SEAL_SECONDS - (GetTime() - P.sealAt)
+    local strikes = math.ceil((left - 1.5 - SEAL_MARGIN) / STRIKE_SECONDS) + 1
+    return math.max(1, math.min(SEAL_STRIKES, strikes))
+end
+
+-- Out of combat, once a second: the Seal has less time left, so the macro needs rewriting.
+function P.CheckSealState()
+    if Lockdown() or not OB.On() or not P.IsPaladin() then return end
+    if P.state.strikes and P.SealStrikes() ~= P.state.strikes then P.SafeUpdate() end
 end
 
 local function ManaPercent()
@@ -279,7 +328,7 @@ end
 P.SpellReady = SpellReady
 
 local WHY_NOT_READY = {
-    ["Judgement"] = L["cooling down (10 seconds)"],
+    ["Judgement"] = L["cooling down (8 seconds)"], ["Holy Strike"] = L["cooling down (10 seconds)"],
     ["Seal of Righteousness"] = L["needs mana"], ["Seal of Command"] = L["needs mana"],
 }
 
@@ -309,7 +358,7 @@ end
 
 -- A spell for a modifier or its own key: the stun when the target casts, a heal when you're low,
 -- Lay on Hands when you're about to die, the Seal when it fell off in a fight.
-function P.OwnKeyPrompt(facts, ready, casting, health, sealUp)
+function P.OwnKeyPrompt(facts, ready, casting, health, enemies, sealGone, noAura)
     local known = facts.known
     if health and health < LAY_BELOW and known["Lay on Hands"] and ready("Lay on Hands") then
         return "Lay on Hands", L["|cffff3030Almost dead: Lay on Hands on its own key|r"]
@@ -322,9 +371,17 @@ function P.OwnKeyPrompt(facts, ready, casting, health, sealUp)
     if casting and known["Hammer of Justice"] and ready("Hammer of Justice") then
         return "Hammer of Justice", L["|cffff3030Enemy casting: hold Shift and press|r"]
     end
-    if facts.inCombat and sealUp == false then
-        local seal = P.SealName(known, DB().command)
-        if seal and ready(seal) then return seal, L["|cffff3030Seal is down: hold Alt and press|r"] end
+    -- The button has no room for the aura at higher levels: ask for it before the pull.
+    if noAura and not facts.inCombat and known["Retribution Aura"] then
+        return "Retribution Aura", L["|cffff3030Put up Retribution Aura|r"]
+    end
+    -- It faded in a fight and the macro (locked in combat, no Holy Strike yet) has no Seal: Judgement stops without it.
+    if facts.inCombat and sealGone then
+        local seal = P.SealName(known, DB().righteous)
+        if seal and ready(seal) then return seal, L["|cffff3030Seal is down: cast it|r"] end
+    end
+    if facts.inCombat and (enemies or 0) >= 2 and known["Consecration"] and ready("Consecration") then
+        return "Consecration", L["|cffff3030Two or more enemies: hold Alt and press|r"]
     end
 end
 
@@ -336,89 +393,30 @@ function P.FollowTry(kind, name)
     W.SequencePressed(lines, facts, now)
 end
 
--- ---- The icon and the picture on the button ----
+-- ---- The paladin's rules for the one icon and the picture on the button (OneButton.lua draws them) ----
 
-local hint
-local overlays = {}
-P.overlays = overlays
+P.RefreshButtons = function() OB.RefreshButtons() end
 
-function P.RefreshButtons()
-    if not GetActionInfo then return end
-    local index = GetMacroIndexByName and GetMacroIndexByName(MACRO_NAME) or 0
-    for _, overlay in pairs(overlays) do overlay.active = false end
-    if index and index > 0 then
-        for _, button in ipairs(W.AllBarButtons()) do
-            local slot = button and W.ButtonSlot(button)
-            if slot then
-                local kind, id = GetActionInfo(slot)
-                local name = GetActionText and GetActionText(slot)
-                if kind == "macro" and (id == index or name == MACRO_NAME) then
-                    local overlay = overlays[button]
-                    if not overlay and not Lockdown() then
-                        overlay = CreateFrame("Frame", nil, button)
-                        overlay:SetAllPoints(button)
-                        overlay:SetFrameLevel((button:GetFrameLevel() or 1) + 2)
-                        overlay:EnableMouse(false)
-                        overlay.icon = overlay:CreateTexture(nil, "OVERLAY")
-                        overlay.icon:SetPoint("TOPLEFT", 2, -2)
-                        overlay.icon:SetPoint("BOTTOMRIGHT", -2, 2)
-                        overlays[button] = overlay
-                    end
-                    if overlay then overlay.active = true end
-                end
-            end
-        end
-    end
-    for _, overlay in pairs(overlays) do overlay:SetShown(overlay.active and DB().buttonIcon and true or false) end
-end
-
-local function ShowOnButtons(spell, ready)
-    local texture = spell and SpellIcon(spell)
-    for _, overlay in pairs(overlays) do
-        overlay:SetShown(overlay.active and DB().buttonIcon and texture ~= nil or false)
-        if overlay.active and texture then
-            overlay.icon:SetTexture(texture)
-            overlay.icon:SetDesaturated(not ready)
-        end
-    end
-end
-
-local lastAlert = 0
-local function Alert(text, spell)
-    if GetTime() - lastAlert > 3 and PlaySound and SOUNDKIT and SOUNDKIT.RAID_WARNING then PlaySound(SOUNDKIT.RAID_WARNING) end
-    lastAlert = GetTime()
-    hint:Show()
-    hint.icon:SetTexture(SpellIcon(spell) or "Interface\\Icons\\INV_Misc_QuestionMark")
-    hint.icon:SetDesaturated(false)
-    hint.spell:SetText("|cffff3030" .. spell .. "!|r")
-    hint.notes:SetText(text)
-end
-
-function P.UpdateHint()
-    if not hint then return end
-    if not P.IsPaladin() then hint:Hide(); return end
-    local facts = P.Facts()
-    local spell, ready, note = P.Pick(facts)
+function P.IconPick()
+    local spell, ready, note = P.Pick(P.Facts())
     P.currentPick = spell
-    ShowOnButtons(spell, ready)
-    local prompt, why = P.OwnKeyPrompt(facts, SpellReady, W.TargetCasting(), HealthPercent(), facts.inCombat and P.SealUp() or nil)
-    if prompt then Alert(why, prompt); return end
-    local hostile = UnitExists("target") and UnitCanAttack("player", "target") and not UnitIsDead("target")
-    local show = DB().hint and (hostile or UnitAffectingCombat("player")) or hint.unlocked
-    hint:SetShown(show and true or false)
-    if not show then return end
-    local texture = spell and SpellIcon(spell)
-    if not texture and not hint.unlocked then hint:Hide(); return end
-    hint.icon:SetTexture(texture or "Interface\\Icons\\INV_Misc_QuestionMark")
-    hint.icon:SetDesaturated(not ready)
+    return spell, ready, note
+end
+
+function P.IconPrompt()
+    return P.OwnKeyPrompt(P.Facts(), SpellReady, W.TargetCasting(), HealthPercent(), W.EnemyCount(),
+        (P.state.strikes or 0) > 0 and not (P.state.known or {})["Holy Strike"] and not P.SealUp(0),
+        UnitExists("target") and UnitCanAttack("player", "target") and not UnitIsDead("target") and not P.HasAura("Retribution Aura"))
+end
+
+function P.IconNotes(_, _, note)
     local notes = {}
     if note then notes[#notes + 1] = note end
     local mana = ManaPercent()
     if mana and mana < 20 then notes[#notes + 1] = L["|cff5599ffLow mana|r"] end
     local enemies = W.EnemyCount()
     if enemies >= 2 then notes[#notes + 1] = enemies .. L[" enemies"] end
-    hint.spell:SetText(hint.unlocked and L["Drag to move"] or (ready and spell or ("|cff909090" .. tostring(spell) .. "|r")))
-    hint.notes:SetText(table.concat(notes, "\n"))
+    return table.concat(notes, "\n")
 end
 
 -- ---- Fight log (DufforthTweaksHelperDB.paladin.fights, written on /reload or logout) ----
@@ -444,7 +442,7 @@ function P.FightStart()
         character = DufforthTweaksHelper.CharacterKey and DufforthTweaksHelper.CharacterKey() or "?",
         zone = GetRealZoneText and GetRealZoneText() or "?", level = UnitLevel("player") or 0,
         group = facts.inGroup, macro = body and MacroId(body) or 0,
-        command = DB().command and true or false,
+        righteous = DB().righteous and true or false,
         casts = {}, errors = {}, tries = {}, tried = {}, result = "won", manual = {},
         seconds_seen = 0, seal_seconds = 0, judgement_seconds = 0, enemies = 0,
         mana_start = ManaPercent() or -1,
@@ -522,54 +520,34 @@ end
 function P.FightCount() return #DB().fights end
 function P.ClearLog() DB().fights = {}; DB().macros = {} end
 
--- ---- The icon frame ----
+-- ---- Rules and the small clock (the Seal check and the fight log's samples) ----
 
-local function BuildHint()
-    local options = DB()
-    hint = CreateFrame("Frame", "DufforthTweaksHelperPaladinHint", UIParent)
-    hint:SetSize(44, 44)
-    local p = options.hintPoint
-    hint:SetPoint(p and p[1] or "CENTER", UIParent, p and p[2] or "CENTER", p and p[3] or 0, p and p[4] or -160)
-    hint:SetMovable(true); hint:SetClampedToScreen(true)
-    hint:RegisterForDrag("LeftButton")
-    hint:SetScript("OnDragStart", function(self) if self.unlocked then self:StartMoving() end end)
-    hint:SetScript("OnDragStop", function(self)
-        self:StopMovingOrSizing()
-        local point, _, relative, x, y = self:GetPoint()
-        DB().hintPoint = { point, relative, x, y }
-    end)
-    hint.icon = hint:CreateTexture(nil, "ARTWORK")
-    hint.icon:SetAllPoints()
-    hint.spell = hint:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    hint.spell:SetPoint("TOP", hint, "BOTTOM", 0, -2)
-    hint.notes = hint:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    hint.notes:SetPoint("TOP", hint.spell, "BOTTOM", 0, -2)
-    hint.notes:SetWidth(200)
-    hint.notes:SetJustifyH("CENTER")
-    hint:Hide()
-    local elapsed = 0
+OB.Register("PALADIN", {
+    state = P.state, update = P.SafeUpdate,
+    rebuild = function() P.state.body = nil; return P.SafeUpdate() end,
+    pick = P.IconPick, prompt = P.IconPrompt, notes = P.IconNotes,
+    options = { { label = L["Use Seal of Righteousness instead of Command"],
+        tip = L["Seal of Command hits harder and costs more mana; Righteousness is cheaper. Off: the button uses Seal of Command once you know it."],
+        get = function() return DB().righteous end,
+        set = function(on) DB().righteous = on; P.state.body = nil; P.SafeUpdate() end } },
+    help = L["|cffffd100How to use it:|r 1. Click |cffffd100Put it on my cursor|r. 2. Drop it on your action bar. 3. Press only that key in fights: each press casts Judgement (8 s) and Holy Strike (10 s) together when ready, and the Seal again after the 4th Holy Strike (about 31 s), once it has faded.\nHold |cffffd100Shift|r for Hammer of Justice, |cffffd100Ctrl|r to heal yourself, |cffffd100Alt|r for Consecration (the icon asks for it with 2 or more enemies). Lay on Hands stays on its own key. Retribution Aura and your Blessing go up out of combat when they fit in the macro, else the icon asks for the aura."],
+    preview = function() return P.state.lines and (L["The macro:\n"] .. table.concat(P.state.lines, "\n")) or "" end,
+})
+
+local function StartClock()
+    local elapsed, sinceCheck = 0, 0
     local ticker = CreateFrame("Frame")
-    local guarded = P.Guard("icon", function(delta) P.UpdateHint(); P.Sample(delta) end)
+    local sample = P.Guard("sample", P.Sample)
+    local checkSeal = P.Guard("seal state", P.CheckSealState)
     ticker:SetScript("OnUpdate", function(_, delta)
         elapsed = elapsed + delta
+        sinceCheck = sinceCheck + delta
+        if sinceCheck >= 1 then sinceCheck = 0; checkSeal() end
         if elapsed < 0.1 then return end
         local step = elapsed
         elapsed = 0
-        guarded(step)
+        sample(step)
     end)
-end
-P.BuildHint = BuildHint
-
-function P.SetHintUnlocked(on)
-    if not hint then return end
-    hint.unlocked = on and true or false
-    hint:EnableMouse(hint.unlocked)
-    P.UpdateHint()
-end
-function P.HintUnlocked() return hint and hint.unlocked or false end
-if DufforthTweaksHelper and DufforthTweaksHelper.RegisterMovable then
-    DufforthTweaksHelper.RegisterMovable({ label = L["Paladin icon"], get = function() return hint end,
-        enter = function() P.SetHintUnlocked(true) end, leave = function() P.SetHintUnlocked(false) end })
 end
 
 -- ---- Events ----
@@ -582,7 +560,7 @@ Listen(events, { "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED"
 events:SetScript("OnEvent", P.Guard("events", function(_, event, a, b, c, ...)
     if event == "PLAYER_LOGIN" then
         DB().debug.errors = {}
-        if P.IsPaladin() then BuildHint() end
+        if P.IsPaladin() then StartClock() end
         return
     end
     if not P.IsPaladin() then return end
@@ -598,6 +576,8 @@ events:SetScript("OnEvent", P.Guard("events", function(_, event, a, b, c, ...)
     if event == "UNIT_SPELLCAST_SUCCEEDED" then
         if a ~= "player" then return end
         local name = c and SpellName(c)
+        if name and string.find(name, "^Seal of") and sealSent and GetTime() - sealSent < 3 then P.sealAt, sealSent = GetTime(), nil end
+        if name == "Judgement" then P.judgeAt = GetTime() end
         P.LogCast(name)
         P.LogTry("C", name)
         P.FollowTry("C", name)
@@ -607,6 +587,7 @@ events:SetScript("OnEvent", P.Guard("events", function(_, event, a, b, c, ...)
         if a ~= "player" then return end
         local spellID = ...
         local name = spellID and SpellName(spellID) or tostring(c)
+        if name and string.find(name, "^Seal of") then sealSent = GetTime() end
         P.LogTry("S", name)
         P.FollowTry("S", name)
         return

@@ -259,9 +259,9 @@ local function alt(name, level, share)
 end
 DufforthTweaksHelperDB = { rested = { chars = {
   ["Player-1-0001"] = alt("Testchar Ashson", 18, 0),
-  ["Player-1-0002"] = alt("Testalt Prime", 32, 0.83),
+  ["Player-1-0002"] = alt("Testalt Alpha", 32, 0.83),
   ["Player-1-0003"] = alt("Testchar Bladeson", 34, 0.37),
-  ["Player-1-0004"] = alt("Testchar Trader", 30, 0.05),
+  ["Player-1-0004"] = alt("Testchar Beta", 30, 0.05),
 } } }
 """)
 
@@ -287,7 +287,7 @@ for window in (420, 520, 900):
     check(f"window {window}: nothing cut", not cut, cut)
     check(f"window {window}: nothing overlaps", not overlap, overlap)
     names = [i["text"] for i in items if i["text"].startswith("Test")]
-    check(f"window {window}: soonest full first", names == ["Testalt Prime", "Testchar Bladeson", "Testchar Trader",
+    check(f"window {window}: soonest full first", names == ["Testalt Alpha", "Testchar Bladeson", "Testchar Beta",
           "Testchar Ashson"], names)
     colors = [i["raw"][:10] for i in items if re.match(r"[0-9]+d [0-9]+h$", i["text"])]
     check(f"window {window}: Full in is coloured by state (83% green, 5% and 0% grey)",
@@ -455,10 +455,10 @@ GetInboxHeaderInfo = function(i) return nil, nil, "Auction House", MAIL[i][1], 0
 AUCTION_EXPIRED_MAIL_SUBJECT, AUCTION_SOLD_MAIL_SUBJECT = "Auction expired: %s", "Auction successful: %s"
 NOW = 1000000
 UnitGUID = function() return "Player-1-0002" end
-UnitName = function() return "Testalt", "Prime" end
+UnitName = function() return "Testalt", "Alpha" end
 DufforthTweaksHelperDB = { rested = { chars = {
   ["Player-1-0001"] = { name = "Testchar Ashson", level = 18, cur = 100, max = 23200, rested = 0, resting = true, at = NOW },
-  ["Player-1-0002"] = { name = "Testalt Prime", level = 32, cur = 100, max = 38900, rested = 100, resting = true, at = NOW },
+  ["Player-1-0002"] = { name = "Testalt Alpha", level = 32, cur = 100, max = 38900, rested = 100, resting = true, at = NOW },
   ["Player-1-0003"] = { name = "Testchar Bladeson", level = 34, cur = 100, max = 44300, rested = 100, resting = true, at = NOW },
 } } }
 function AUCTION_PANEL(width, height) CreateFrame = SETUP_CREATE; return PANEL(width, height) end
@@ -526,27 +526,32 @@ def panel(window=520):
 
 items, cut, overlap, low = panel()
 raw = {i["text"]: i["raw"] for i in items}
-check("row: expired in red", raw.get("Expired: 1, log in to repost", "").startswith("|cffff60"), list(raw))
+check("row: expired in red", any(t.startswith("Mail:") for t in raw), list(raw))
+# user, 2026-12-05: only what waits in the mail: expired (seen there), ended (not read yet), sold money; taken = gone.
+S = g.DufforthTweaksHelperAuctions.Summary
+got = S(lua.eval("{ list = { { name = 'A', ends = NOW - 100, expired = true, mailed = true, collected = true }, { name = 'B', ends = NOW - 100, expired = true, mailed = true }, { name = 'C', ends = NOW - 100 } }, sales = { NOW }, mail = { sold = { ['D\\n1'] = 2 } } }"), g.NOW)
+check("mail: 1 expired, 1 ended, 3 sold; the taken one is forgotten", (got.expired, got.ended, got.money, len(got["items"])) == (1, 1, 3, 2),
+      (got.expired, got.ended, got.money, len(got["items"])))
 check("row: an alt with no data says to visit", "Visit the AH on this character once" in raw, list(raw))
 check("row: listings up and next end", "2h 0m" in raw and "1" in raw, list(raw))
-check("top line is one short count of what needs you, not a name list", "Repost auctions: 1" in raw and not any(t.startswith("Log in") for t in raw), list(raw))
+check("top line is one short count of what needs you, not a name list", "Check mail: 1" in raw and not any(t.startswith("Log in") for t in raw), list(raw))
 order = [i["text"] for i in sorted(items, key=lambda i: -i["y"]) if i["text"].startswith("Test")]
 ys = {i["text"].split(":")[0]: i["y"] for i in items if i["text"].startswith(("Profession cooldowns", "Auctions"))}
 check("cooldowns are above auctions (user, 2026-12-02)", "Profession cooldowns" in ys and "Auctions" in ys and ys["Profession cooldowns"] > ys["Auctions"], ys)
-check("the one to repost is on top of both tables", order[0] == "Testalt Prime" and order[3] == "Testalt Prime", order)
+check("the one to repost is on top of both tables", order[0] == "Testalt Alpha" and order[3] == "Testalt Alpha", order)
 for window in (420, 520, 900):
     items, cut, overlap, low = panel(window)
     check(f"auctions, window {window}: nothing cut, overlapping or below the page",
           (not cut if window > 420 else all(t.startswith("Test") for t in cut)) and not overlap and low >= -430, (cut, overlap, low))
     print(f"EDD auctions window {window}: cut {len(cut)} {cut}, overlaps {len(overlap)}, lowest y {low:.0f}")
-lua.execute("""DufforthTweaksHelperDB.cooldowns = { ["Player-1-0002"] = { name = "Testalt Prime",
+lua.execute("""DufforthTweaksHelperDB.cooldowns = { ["Player-1-0002"] = { name = "Testalt Alpha",
   list = { transmute = { readyAt = NOW + 86400 }, mooncloth = { readyAt = 0 } } } }""")
 items, cut, overlap, low = panel()
 texts = [i["text"] for i in items]
 check("rested, auctions and cooldowns together fit the default window", not cut and not overlap and low >= -430
       and "Profession cooldowns: 1 ready" in texts and "Transmute" in texts and "Mooncloth" in texts, (cut, overlap, low, texts))
 lua.execute("DufforthTweaksHelperDB.cooldowns = nil")
-row = [r for r in A.Rows("Player-1-0001", g.NOW, True).values() if r.char == "Testalt Prime"][0]
+row = [r for r in A.Rows("Player-1-0001", g.NOW, True).values() if r.char == "Testalt Alpha"][0]
 tip = plain(A.RowTip(row, g.NOW))
 check("hover lists items with end or expiry time and the mail deadline", "Linen Cloth x5: expired at day " in tip
       and "Pick up the mail before day " in tip and "Silverleaf: ends in 2h 0m" in tip, tip)
@@ -563,7 +568,7 @@ check("right-click forgets the expired; then 'expire within 1 h' is gold",
 lua.execute("""
 local A = DufforthTweaksHelperAuctions
 UnitGUID = function() return "Player-1-0002" end
-UnitName = function() return "Testalt", "Prime" end
+UnitName = function() return "Testalt", "Alpha" end
 NOW = NOW + 7200
 C_AuctionHouse.PostItem({ id = 765 }, 3, 1, 100)
 A.OnEvent(nil, "AUCTION_HOUSE_AUCTION_CREATED", 14)

@@ -4,17 +4,18 @@
 --  * spells off the global cooldown (Maul, Enrage) are tried on every press, wherever they are;
 --  * "/castsequence ... X,nil" casts X once and then is skipped; reset=combat starts it over.
 -- The button reads the form you're in ([form:N] from the stance bar, [noform] = caster) and never
--- changes form (user, 2026-11-16). Between fights the addon rewrites the "DTH Druid" macro for the
--- spells you know; in fights an icon shows what the next press casts. The addon never casts.
+-- changes form (user, 2026-11-16). These are the druid's rules for the One-button helper (OneButton.lua):
+-- between fights it rewrites the shared "DTH Button" macro for the spells you know; in fights the one
+-- next-spell icon shows what the next press casts. The addon never casts.
 
 local L = DufforthTweaksHelperL or setmetatable({}, { __index = function(_, k) return k end })
 DufforthTweaksHelperDruid = DufforthTweaksHelperDruid or {}
 local D = DufforthTweaksHelperDruid
 local W = DufforthTweaksHelperWarrior
+local OB = DufforthTweaksHelperOneButton
 
-local MACRO_NAME = "DTH Druid"
-local MACRO_ICON = "INV_MISC_QUESTIONMARK"
-local MACRO_LIMIT = 255
+local MACRO_NAME = OB.MACRO_NAME
+local MACRO_LIMIT = OB.MACRO_LIMIT
 D.MACRO_NAME, D.MACRO_LIMIT = MACRO_NAME, MACRO_LIMIT
 
 -- Forms by spell id or name (Forever has its own ids for some spells, so names count too). Their
@@ -44,10 +45,7 @@ local function DB()
     local db = DufforthTweaksHelperDB
     db.druid = db.druid or {}
     local o = db.druid
-    if o.enabled == nil then o.enabled = true end
-    if o.hint == nil then o.hint = true end
     if o.log == nil then o.log = true end
-    if o.buttonIcon == nil then o.buttonIcon = true end
     o.debug = o.debug or {}
     o.debug.errors = o.debug.errors or {}
     o.fights = o.fights or {}
@@ -86,10 +84,6 @@ local function SpellUsable(name)
     if C_Spell and C_Spell.IsSpellUsable then return C_Spell.IsSpellUsable(name) end
     if IsUsableSpell then return IsUsableSpell(name) end
     return false
-end
-local function SpellIcon(name)
-    if C_Spell and C_Spell.GetSpellTexture then return C_Spell.GetSpellTexture(name) end
-    return GetSpellTexture and GetSpellTexture(name)
 end
 local function SpellInRange(name)
     local result
@@ -243,8 +237,7 @@ end
 function D.Update()
     local state = D.state
     if not D.IsDruid() then state.status = L["Only for druids."]; return false end
-    local options = DB()
-    if not options.enabled then state.status = L["Off."]; return false end
+    if not OB.On() then state.status = L["Off."]; return false end
     if Lockdown() then state.pending = true; return false end
     state.pending = false
     local known = W.KnownSpells()
@@ -255,14 +248,7 @@ function D.Update()
     state.known, state.numbers, state.lines, state.dropped, state.group = known, numbers, lines, dropped, group
     DB().debug.forms = D.formsSeen
     if body == state.body then return false end -- unchanged: don't reset the sequences
-    local index = GetMacroIndexByName(MACRO_NAME)
-    local ok, err
-    if index and index > 0 then
-        ok, err = pcall(EditMacro, index, MACRO_NAME, MACRO_ICON, body)
-    else
-        ok, err = pcall(CreateMacro, MACRO_NAME, MACRO_ICON, body, true)
-        if ok and (not err or err == 0) then ok, err = false, L["no free character macro slot"] end
-    end
+    local ok, err = OB.SaveMacro(MACRO_NAME, body)
     if not ok then
         state.status = L["|cffff5555Couldn't save the macro: "] .. tostring(err) .. "|r"
         return false
@@ -283,11 +269,7 @@ function D.SafeUpdate()
     return ok and result
 end
 
-function D.PickUp()
-    if Lockdown() then return end
-    D.SafeUpdate()
-    if PickupMacro then PickupMacro(MACRO_NAME) end
-end
+function D.PickUp() OB.PickUp() end
 
 -- ---- What the button does next (the icon) ----
 
@@ -393,142 +375,45 @@ function D.CountCast(name)
     elseif FINISHERS[name] then D.combo = 0 end
 end
 
--- ---- The icon and the picture on the button ----
+-- ---- The druid's rules for the one icon and the picture on the button (OneButton.lua draws them) ----
 
-local hint
-local overlays = {}
-D.overlays = overlays
+D.RefreshButtons = function() OB.RefreshButtons() end
 
-function D.RefreshButtons()
-    if not GetActionInfo then return end
-    local index = GetMacroIndexByName and GetMacroIndexByName(MACRO_NAME) or 0
-    for _, overlay in pairs(overlays) do overlay.active = false end
-    if index and index > 0 then
-        for _, button in ipairs(W.AllBarButtons()) do
-            local slot = button and W.ButtonSlot(button)
-            if slot then
-                local kind, id = GetActionInfo(slot)
-                local name = GetActionText and GetActionText(slot)
-                if kind == "macro" and (id == index or name == MACRO_NAME) then
-                    local overlay = overlays[button]
-                    if not overlay and not Lockdown() then
-                        overlay = CreateFrame("Frame", nil, button)
-                        overlay:SetAllPoints(button)
-                        overlay:SetFrameLevel((button:GetFrameLevel() or 1) + 2)
-                        overlay:EnableMouse(false)
-                        overlay.icon = overlay:CreateTexture(nil, "OVERLAY")
-                        overlay.icon:SetPoint("TOPLEFT", 2, -2)
-                        overlay.icon:SetPoint("BOTTOMRIGHT", -2, 2)
-                        overlays[button] = overlay
-                    end
-                    if overlay then overlay.active = true end
-                end
-            end
-        end
-    end
-    for _, overlay in pairs(overlays) do overlay:SetShown(overlay.active and DB().buttonIcon and true or false) end
-end
-
-local function ShowOnButtons(spell, ready)
-    local texture = spell and SpellIcon(spell)
-    for _, overlay in pairs(overlays) do
-        overlay:SetShown(overlay.active and DB().buttonIcon and texture ~= nil or false)
-        if overlay.active and texture then
-            overlay.icon:SetTexture(texture)
-            overlay.icon:SetDesaturated(not ready)
-        end
-    end
-end
-
-local lastAlert = 0
-local function Alert(text, spell)
-    if GetTime() - lastAlert > 3 and PlaySound and SOUNDKIT and SOUNDKIT.RAID_WARNING then PlaySound(SOUNDKIT.RAID_WARNING) end
-    lastAlert = GetTime()
-    hint:Show()
-    hint.icon:SetTexture(SpellIcon(spell) or "Interface\\Icons\\INV_Misc_QuestionMark")
-    hint.icon:SetDesaturated(false)
-    hint.spell:SetText("|cffff3030" .. spell .. "!|r")
-    hint.notes:SetText(text)
-end
-
-function D.UpdateHint()
-    if not hint then return end
-    if not D.IsDruid() then hint:Hide(); return end
-    local facts = D.Facts()
-    local spell, ready, note = D.Pick(facts)
+function D.IconPick()
+    local spell, ready, note = D.Pick(D.Facts())
     D.currentPick = spell
-    ShowOnButtons(spell, ready)
-    local combo = D.ComboPoints()
-    local stuck = D.StuckFinisher(spell, combo)
+    return spell, ready, note
+end
+
+-- A press on its own key: one Claw when the finisher waits on combo points, Bash, or a heal.
+function D.IconPrompt()
+    local facts = D.Facts()
+    local stuck = D.StuckFinisher((D.Pick(facts)), D.ComboPoints())
     if stuck and facts.inCombat then
-        Alert(L["|cffff3030Finisher needs combo points: press Claw on its own key once|r"], stuck)
-        return
+        return stuck, L["|cffff3030Finisher needs combo points: press Claw on its own key once|r"]
     end
-    local prompt, why = D.OwnKeyPrompt(facts, SpellReady, W.TargetCasting(), HealthPercent())
-    if prompt then Alert(why, prompt); return end
-    local hostile = UnitExists("target") and UnitCanAttack("player", "target") and not UnitIsDead("target")
-    local show = DB().hint and (hostile or UnitAffectingCombat("player")) or hint.unlocked
-    hint:SetShown(show and true or false)
-    if not show then return end
-    local texture = spell and SpellIcon(spell)
-    if not texture and not hint.unlocked then hint:Hide(); return end
-    hint.icon:SetTexture(texture or "Interface\\Icons\\INV_Misc_QuestionMark")
-    hint.icon:SetDesaturated(not ready)
+    return D.OwnKeyPrompt(facts, SpellReady, W.TargetCasting(), HealthPercent())
+end
+
+function D.IconNotes(_, _, note)
     local notes = {}
     if note then notes[#notes + 1] = note end
-    if facts.form == "cat" then notes[#notes + 1] = string.format(L["%d combo points"], combo) end
+    if D.Facts().form == "cat" then notes[#notes + 1] = string.format(L["%d combo points"], D.ComboPoints()) end
     local enemies = W.EnemyCount()
     if enemies >= 2 then notes[#notes + 1] = enemies .. L[" enemies"] end
-    hint.spell:SetText(hint.unlocked and L["Drag to move"] or (ready and spell or ("|cff909090" .. tostring(spell) .. "|r")))
-    hint.notes:SetText(table.concat(notes, "\n"))
+    return table.concat(notes, "\n")
 end
 
-local function BuildHint()
-    local options = DB()
-    hint = CreateFrame("Frame", "DufforthTweaksHelperDruidHint", UIParent)
-    hint:SetSize(44, 44)
-    local p = options.hintPoint
-    hint:SetPoint(p and p[1] or "CENTER", UIParent, p and p[2] or "CENTER", p and p[3] or 0, p and p[4] or -160)
-    hint:SetMovable(true); hint:SetClampedToScreen(true)
-    hint:RegisterForDrag("LeftButton")
-    hint:SetScript("OnDragStart", function(self) if self.unlocked then self:StartMoving() end end)
-    hint:SetScript("OnDragStop", function(self)
-        self:StopMovingOrSizing()
-        local point, _, relative, x, y = self:GetPoint()
-        DB().hintPoint = { point, relative, x, y }
-    end)
-    hint.icon = hint:CreateTexture(nil, "ARTWORK")
-    hint.icon:SetAllPoints()
-    hint.spell = hint:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    hint.spell:SetPoint("TOP", hint, "BOTTOM", 0, -2)
-    hint.notes = hint:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    hint.notes:SetPoint("TOP", hint.spell, "BOTTOM", 0, -2)
-    hint.notes:SetWidth(200)
-    hint.notes:SetJustifyH("CENTER")
-    hint:Hide()
-    local elapsed = 0
-    local ticker = CreateFrame("Frame")
-    local guarded = D.Guard("icon", D.UpdateHint)
-    ticker:SetScript("OnUpdate", function(_, delta)
-        elapsed = elapsed + delta
-        if elapsed < 0.1 then return end
-        elapsed = 0
-        guarded()
-    end)
-end
-D.BuildHint = BuildHint
-
-function D.SetHintUnlocked(on)
-    if not hint then return end
-    hint.unlocked = on and true or false
-    hint:EnableMouse(hint.unlocked)
-    D.UpdateHint()
-end
-function D.HintUnlocked() return hint and hint.unlocked or false end
-if DufforthTweaksHelper and DufforthTweaksHelper.RegisterMovable then
-    DufforthTweaksHelper.RegisterMovable({ label = L["Druid icon"], get = function() return hint end,
-        enter = function() D.SetHintUnlocked(true) end, leave = function() D.SetHintUnlocked(false) end })
-end
+OB.Register("DRUID", {
+    state = D.state, update = D.SafeUpdate,
+    rebuild = function() D.state.body = nil; return D.SafeUpdate() end,
+    pick = D.IconPick, prompt = D.IconPrompt, notes = D.IconNotes,
+    help = L["|cffffd100How to use it:|r 1. Click |cffffd100Put it on my cursor|r. 2. Drop it on your action bar. 3. Press only that key in fights. It never changes your form: shift on your stance bar and the button fights in that form. After every fight the addon rewrites it for the spells and forms you know."],
+    preview = function()
+        local lines = D.state.lines
+        return lines and (L["The macro. Bear: Maul every press, Enrage and Demoralizing Roar once a fight, Swipe in a group. Cat: Tiger's Fury once, then Rake, Claw x3 and the finisher. Caster: Faerie Fire and Moonfire once, then Wrath. Bash and heals go on their own keys; the icon flashes red when to press them:\n"] .. table.concat(lines, "\n")) or ""
+    end,
+})
 
 -- ---- Fight log (DufforthTweaksHelperDB.druid.fights, written on /reload or logout) ----
 
@@ -623,7 +508,6 @@ Listen(events, { "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED"
 events:SetScript("OnEvent", D.Guard("events", function(_, event, a, b, c, ...)
     if event == "PLAYER_LOGIN" then
         DB().debug.errors = {}
-        if D.IsDruid() then BuildHint() end
         return
     end
     if not D.IsDruid() then return end

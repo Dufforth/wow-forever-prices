@@ -161,7 +161,7 @@ local function Check(parent, y, text, tip, get, set)
     box:SetScript("OnEnter", function(self) ShowTip(self, tip) end)
     box:SetScript("OnLeave", function() GameTooltip:Hide() end)
     refreshers[#refreshers + 1] = function() box:SetChecked(get() and true or false) end
-    return y - ROW
+    return y - ROW, box
 end
 
 -- A number with - and + buttons; sturdier than a slider across game versions.

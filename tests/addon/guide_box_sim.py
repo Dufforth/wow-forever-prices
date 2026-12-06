@@ -239,6 +239,17 @@ DRAW()
     old = runtime(YETI + "; DufforthTweaksHelperDB = { guide = { mapLines = false } }")
     check("who had the old map switch off keeps both maps clean", old.eval("GU.MapOption('worldNumbers') == false and "
           "GU.MapOption('miniNumbers') == false and GU.MapOption('routeLines') == false") is True)
+    # Settings switches (2026-12-06): map pins and the guide box can be turned off for the whole account.
+    run((ADDON / "Settings.lua").read_text(encoding="utf-8"))
+    run("GS = DufforthTweaksHelperSettings; GS.SetOn('mapPins', false); DRAW(); GU.Refresh()")
+    check("Settings: map pins off -> no numbers on either map and no lines",
+          ev("#HBD.world == 0 and #HBD.mini == 0 and DRAWN() == 0 and GU.MapOption('routeLines') == false") is True)
+    run("GS.SetOn('mapPins', true); DRAW(); GU.Refresh()")
+    check("Settings: map pins on again -> the numbers return", ev("#HBD.world == 1 and #HBD.mini == 1") is True)
+    run("GS.SetOn('guideBox', false); GU.Refresh()")
+    check("Settings: guide box off -> the box and the arrow are hidden", ev("box.shown == false") is True)
+    run("GS.SetOn('guideBox', true); GU.Refresh()")
+    check("Settings: guide box on again -> it shows", ev("box.shown == true") is True)
 
 
 def look():

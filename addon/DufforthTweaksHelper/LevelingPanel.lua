@@ -180,7 +180,13 @@ end
 
 function Lv.ShowRowTooltip(line)
     local row = line.row
-    if not row then return end
+    if not row or row.plain then return end
+    if row.salt then
+        GameTooltip:SetOwner(line, "ANCHOR_RIGHT")
+        if GameTooltip.SetHyperlink then GameTooltip:SetHyperlink("item:" .. row.salt) end
+        GameTooltip:Show()
+        return
+    end
     if row.skipped then
         GameTooltip:SetOwner(line, "ANCHOR_RIGHT")
         GameTooltip:SetText(L["Skipped recipes"], 1, 0.82, 0)
@@ -232,6 +238,15 @@ function Lv.ShowRowTooltip(line)
         GameTooltip:AddDoubleLine(L["Cheapest from"], SOURCE_WORDS[part.source] or "?", 0.8, 0.8, 0.8, 1, 1, 1)
         GameTooltip:AddDoubleLine(L["Each"], Lv.Money(part.each or 0), 0.8, 0.8, 0.8, 1, 1, 1)
         GameTooltip:AddDoubleLine(L["All of them"], Lv.Money((part.each or 0) * need), 0.8, 0.8, 0.8, 1, 1, 1)
+        -- Is it really there to buy? An auction material nobody sold this week may not be listed now.
+        if part.source == "auction" then
+            local week = Lv.current.sold and Lv.current.sold[part.id] and Lv.current.sold[part.id][1] or 0
+            if week > 0 then
+                GameTooltip:AddDoubleLine(L["Sold at the auction house this week"], tostring(week), 0.8, 0.8, 0.8, 1, 1, 1)
+            else
+                GameTooltip:AddLine(L["|cffff8040Nobody sold it this week: check it is listed before you plan on it. Search it at the auction house."], 1, 1, 1, true)
+            end
+        end
         GameTooltip:Show()
         return
     end
@@ -249,6 +264,10 @@ function Lv.ShowRowTooltip(line)
     GameTooltip:AddLine(string.format(L["|cffff8040Orange|r to %d, |cffffff00yellow|r to %d, |cff40c040green|r to %d, |cff808080gray|r from %d"],
         r[Lv.YELLOW], Leveling.Green(r), r[Lv.GRAY], r[Lv.GRAY]), 0.8, 0.8, 0.8, true)
     GameTooltip:AddLine(string.format(L["Chance of a point at %d: %d%%"], s.from, math.floor(s.chance * 100 + 0.5)), 0.8, 0.8, 0.8)
+    Lv.WhyTooltip(s)
+    if s.prerequisite then
+        GameTooltip:AddLine(string.format(L["Made first because %s needs it (step %d): cheaper than buying it at the auction house."], s.forStep.recipe[Lv.NAME], s.no or 0), 0.35, 1, 0.7, true)
+    end
     GameTooltip:AddLine(L["Materials for one craft"], 0.45, 0.8, 1)
     for _, part in ipairs(c.parts) do
         GameTooltip:AddDoubleLine(string.format(L["    %dx %s (%s)"], part.count, ItemName(part.id), SOURCE_WORDS[part.source] or "?"),
@@ -263,6 +282,7 @@ function Lv.ShowRowTooltip(line)
             or L["    All to a vendor: it doesn't sell fast at the auction house"], 0.6, 0.6, 0.6, true)
     end
     if s.learning > 0 then GameTooltip:AddDoubleLine(L["    Learning it"], Lv.Money(s.learning), 0.8, 0.8, 0.8, 1, 1, 1) end
+    Lv.SellTooltip(s)
     GameTooltip:AddDoubleLine(L["    Total"], Lv.SignedMoney(s.cost), 1, 0.82, 0, 1, 1, 1)
     GameTooltip:AddLine(L["Right-click: I can't learn this, plan something else."], 0.45, 0.8, 1, true)
     GameTooltip:AddLine(L["How to learn"], 0.45, 0.8, 1)
@@ -274,12 +294,66 @@ function Lv.ShowRowTooltip(line)
     GameTooltip:Show()
 end
 
+-- Why this recipe: cost per skill point, crafts, expected skill range, and the switch it skipped.
+function Lv.WhyTooltip(s)
+    local w = s.why
+    if not w then return end
+    GameTooltip:AddLine(L["Why this recipe"], 0.45, 0.8, 1)
+    GameTooltip:AddDoubleLine(L["    Cost per skill point"], Lv.SignedMoney(math.floor(w.perPoint)), 0.8, 0.8, 0.8, 1, 1, 1)
+    GameTooltip:AddLine(string.format(L["    About %d crafts for skill %d to %d (%d points, counting the chance of a point)"], w.crafts, w.from, w.to, w.points), 0.8, 0.8, 0.8, true)
+    if w.ends == "gray" then GameTooltip:AddLine(L["    Used until it turns gray."], 0.8, 0.8, 0.8, true) end
+    if w.kept then
+        GameTooltip:AddLine(string.format(L["    Kept: the next option (%s) saves only %s, not worth changing recipe."], w.kept.name, Lv.Money(w.kept.saving)), 0.35, 1, 0.7, true)
+    end
+end
+
+-- The three ways to sell a product side by side, with the week's auction sales, so the advice can be checked
+-- (user, 2026-12-06: "IDK if is better to be sell on AH VENDOR OR DE ... if that item will be sold fast").
+function Lv.SellTooltip(s)
+    local adv = s.sell
+    if not adv then return end
+    GameTooltip:AddLine(string.format(L["Selling %d: the better way is %s"], adv.units,
+        adv.best == "disenchant" and L["disenchanting"] or adv.best == "auction" and L["the auction house"] or L["the vendor"]), 0.45, 0.8, 1)
+    GameTooltip:AddDoubleLine(L["    Vendor, each"], Lv.Money(adv.vendor), 0.8, 0.8, 0.8, 1, 1, 1)
+    if adv.ah then
+        GameTooltip:AddDoubleLine(L["    Auction house, each (after the cut)"], Lv.Money(math.floor(adv.ahNet)), 0.8, 0.8, 0.8, 1, 1, 1)
+    else
+        GameTooltip:AddDoubleLine(L["    Auction house"], L["not listed in your prices"], 0.8, 0.8, 0.8, 1, 0.5, 0.5)
+    end
+    if adv.de > 0 then GameTooltip:AddDoubleLine(L["    Disenchant, each"], Lv.Money(math.floor(adv.de)), 0.8, 0.8, 0.8, 1, 1, 1) end
+    GameTooltip:AddDoubleLine(L["    Sold at the auction house this week"], tostring(adv.week), 0.8, 0.8, 0.8, 1, 1, 1)
+    if adv.week > 0 then
+        GameTooltip:AddLine(string.format(L["    About %d a day. %s"], math.floor(adv.perDay + 0.5),
+            adv.days and string.format(L["Your %d would take about %s to sell."], adv.units, Leveling.Duration(math.ceil(adv.days * 86400))) or ""), 0.6, 0.6, 0.6, true)
+    end
+    if not adv.fast then
+        GameTooltip:AddLine(adv.week > 0 and L["    Too few sales to count on the auction house: the plan counts the vendor price."]
+            or L["    Nobody sold it this week: the plan counts the vendor price."], 1, 0.6, 0.3, true)
+    end
+end
+
 -- Past your cap, a recipe you don't have says when you can learn it.
 local function LearnAt(s)
     local kind = s.candidate.kind
     if not Lv.current.nextRank or kind == "known" then return "" end
     if Lv.current.visit and Lv.current.visit[s.recipe[Lv.SPELL]] then return L["|cffff8040Learn before you leave.|r "] end
     return string.format(L["|cffff8040Learn at %d.|r "], s.recipe[Lv.LEARN])
+end
+
+-- Where a step's product goes, in two words.
+function Lv.SellTag(s)
+    local best = s.sell and s.sell.best
+    if best == "disenchant" then return L["|cff59b3ffDE|r"] end
+    if best == "auction" and s.atAH and s.atAH > 0 then return L["|cffff9933AH|r"] end
+    return L["|cffccccccVendor|r"]
+end
+
+-- One line on how well a product sells: where, for how much, and this week's auction sales.
+function Lv.SellWords(adv)
+    if not adv then return "" end
+    local where = adv.best == "disenchant" and L["Disenchant"] or adv.best == "auction" and L["Auction house"] or L["Vendor"]
+    local sales = adv.week > 0 and string.format(L["%d sold this week"], adv.week) or L["no auction sales this week"]
+    return string.format(L["%s, %s each; %s"], where, Lv.Money(math.floor(adv.value)), sales)
 end
 
 function Lv.Draw()
@@ -302,6 +376,21 @@ function Lv.Draw()
         local deep = row and row.nested and true or false -- a material of a material you craft
         local foldable = row and row.foldKey and not row.done and true or false
         line.fold:SetShown(foldable)
+        -- Blocks of colour show what belongs together: a step is a navy band, its materials a darker block set in
+        -- under it, headers a gold-tinted band (user, 2026-12-06: lines and spaces weren't enough to see the links).
+        if line.band then
+            line.band:ClearAllPoints()
+            local r, g, b, a = 0, 0, 0, 0
+            local left = 0
+            if row and row.part then r, g, b, a = 0.03, 0.05, 0.10, 0.65; left = deep and 40 or 16
+            elseif row and (row.plain or row.earlierHeader or row.rank or row.skipped) then r, g, b, a = 0.35, 0.28, 0.05, 0.28
+            elseif row and row.done then r, g, b, a = 0.1, 0.1, 0.1, 0.35
+            elseif row and row.step then
+                if row.step.prerequisite then r, g, b, a = 0.12, 0.30, 0.22, 0.55 else r, g, b, a = 0.10, 0.20, 0.42, 0.55 end
+            end
+            line.band:SetPoint("TOPLEFT", left, 0); line.band:SetPoint("BOTTOMRIGHT", 0, 0)
+            line.band:SetColorTexture(r, g, b, a)
+        end
         if foldable then
             line.fold.icon:SetTexture(row.folded and "Interface\\Buttons\\UI-PlusButton-Up" or "Interface\\Buttons\\UI-MinusButton-Up")
             line.fold:ClearAllPoints(); line.fold:SetPoint("LEFT", indent and 8 or 2, 0)
@@ -331,7 +420,29 @@ function Lv.Draw()
         line.detail:ClearAllPoints(); line.detail:SetPoint("BOTTOMRIGHT", right, 4)
         local textWidth = line.textWidth - (searchable and 62 or 0) - (indent and 24 or 0) - (deep and 22 or 0) - ((foldable and not indent) and 16 or 0)
         line.name:SetWidth(textWidth); line.sub:SetWidth(textWidth)
-        if row and row.skipped then
+        if row and row.plain then
+            line.icon:SetTexture(row.plain.icon)
+            line.name:SetText(row.plain.name); line.sub:SetText(row.plain.sub or "")
+            line.cost:SetText(""); line.detail:SetText("")
+        elseif row and row.salt then
+            line.icon:SetTexture(ItemIcon(row.salt))
+            line.name:SetText(ItemName(row.salt))
+            line.sub:SetText(row.left and row.left > 0 and (L["Cooldown: ready in "] .. Leveling.Duration(row.left)) or L["|cff40c040Ready|r"])
+            line.cost:SetText(""); line.detail:SetText("")
+        elseif row and row.cooldown then
+            local s, r = row.step, row.step.recipe
+            line.icon:SetTexture(ItemIcon(r[Lv.PRODUCT]))
+            line.name:SetText(r[Lv.NAME])
+            line.sub:SetText((row.left and row.left > 0) and (L["Cooldown: ready in "] .. Leveling.Duration(row.left)) or L["|cff40c040Ready|r"])
+            line.cost:SetText(Lv.Money(s.materials)); line.detail:SetText(L["materials"])
+        elseif row and row.profit then
+            local s, r = row.step, row.step.recipe
+            local adv = s.sell
+            line.icon:SetTexture(ItemIcon(r[Lv.PRODUCT]))
+            line.name:SetText(r[Lv.NAME])
+            line.sub:SetText(Lv.SellWords(adv))
+            line.cost:SetText("|cff40ff40+" .. Lv.Money(row.profit) .. "|r"); line.detail:SetText(L["a craft"])
+        elseif row and row.skipped then
             line.icon:SetTexture("Interface\\Buttons\\UI-GroupLoot-Pass-Up")
             line.name:SetText(string.format(L["|cffffd100Skipped recipes: %d|r"], row.skipped))
             line.sub:SetText(L["Click to bring them back into the plan."])
@@ -376,6 +487,10 @@ function Lv.Draw()
             end
             line.cost:SetText(Lv.Money((part.each or 0) * need))
             line.detail:SetText(string.format(have >= need and "|cff40c040%d/%d|r" or "|cffffffff%d|r/%d", have, need))
+            if row.made then
+                line.sub:SetText(L["|cff59ffb0You make these in the step above.|r"])
+                line.cost:SetText("")
+            end
         elseif row and row.buy then
             local t = row.buy
             line.icon:SetTexture(ItemIcon(t.id))
@@ -393,10 +508,16 @@ function Lv.Draw()
         elseif row then
             local s, r = row.step, row.step.recipe
             line.icon:SetTexture(ItemIcon(r[Lv.PRODUCT]))
-            line.name:SetText(string.format(L["|cffbbbbbb%d-%d|r  %s%s|r"], s.from, s.to, COLORS[s.color], r[Lv.NAME]))
-            line.sub:SetText(LearnAt(s) .. string.format(L["|cffffffff%d crafts.|r %s"], s.crafts, Lv.LearnLine(s.candidate)))
+            if s.prerequisite then
+                line.name:SetText(string.format(L["|cff59ffb0Make first|r  %s%s|r"], COLORS[s.color], r[Lv.NAME]))
+                line.sub:SetText(string.format(L["|cffffffff%d crafts,|r used in step %d. %s"], s.crafts, s.no or 0, Lv.LearnLine(s.candidate)))
+                line.detail:SetText(L["|cff59ffb0cheaper than buying|r"])
+            else
+                line.name:SetText(string.format(L["|cffffd100Step %d|r  |cffbbbbbb%d-%d|r  %s%s|r"], s.no or 0, s.from, s.to, COLORS[s.color], r[Lv.NAME]))
+                line.sub:SetText(LearnAt(s) .. string.format(L["|cffffffff%d crafts.|r %s"], s.crafts, Lv.LearnLine(s.candidate)))
+                line.detail:SetText(s.back > 0 and (Lv.Money(s.back) .. " " .. Lv.SellTag(s)) or "")
+            end
             line.cost:SetText(Lv.Money(s.materials + s.learning))
-            line.detail:SetText(s.back > 0 and string.format(s.candidate.sale == "disenchant" and L["%s back (DE)"] or L["%s back"], Lv.Money(s.back)) or "")
         end
     end
     local last = math.min(Lv.offset + Lv.VisibleRows(), #Lv.rows)

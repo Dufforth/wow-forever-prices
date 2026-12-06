@@ -227,7 +227,9 @@ end
 
 -- Each bar shows while it has buttons and the guide is on screen.
 function UI.ShowBars()
-    if not Gu.box or Locked() then return end
+    if not Gu.box then return end
+    if Locked() then return end
+    if not UI.GuideOn() then Gu.box.questBar:Hide(); Gu.box.itemBar:Hide(); return end
     local hidden = not Gu.DB().shown or UI.Hidden()
     local editing = DufforthTweaksHelper and DufforthTweaksHelper.EditMode and DufforthTweaksHelper.EditMode()
     for _, bar in ipairs({ Gu.box.questBar, Gu.box.itemBar }) do

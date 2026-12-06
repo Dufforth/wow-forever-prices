@@ -222,6 +222,8 @@ local function CraftState(step)
     }
 end
 
+Lv.CraftState = CraftState
+
 -- The button at the right of a row: Craft on a step, Search on a material.
 function Lv.RowButtonClick(row)
     if row and row.craft then
@@ -305,13 +307,22 @@ RefreshNow = function()
     Lv.current.priceSources = from
     local known = DufforthTweaksHelperCrafting.Known()
     local sold = (DufforthTweaksHelperSold or {})[market]
+    Lv.current.sold = sold
     local visit = rank and Leveling.Visit(chosen.index, rank, skill.rank) or nil
     local asked = visit and setmetatable({ visit = visit }, { __index = function(_, k) return options[k] end }) or options
     Lv.current.visit = visit
-    local plan = Leveling.Plan(chosen.index, skill.rank, target, known, asked, prices, Leveling.Side(), sold)
+    local plan, _, gone = Lv.PlanFor(chosen, skill.rank, target, known, asked, options, prices, sold, rank)
     Lv.current.plan = plan
+    local number = 0 -- steps are numbered; a step that makes a material says which step it is for
+    for _, s in ipairs(plan.steps) do
+        if not s.prerequisite then number = number + 1; s.no = number end
+    end
+    for _, s in ipairs(plan.steps) do
+        if s.prerequisite then s.no = s.forStep.no end
+    end
 
     local notes = Lv.current.notes
+    if gone then notes[#notes + 1] = L["|cffffd100The saved plan couldn't be kept (a price or recipe changed), so this is a new plan.|r"] end
     if not download then notes[#notes + 1] = L["|cffff5555No prices for your market ("] .. market .. L["). Download the addon again from the Forever Prices page.|r"] end
     if known.scanned[chosen.name] ~= true then notes[#notes + 1] = L["|cffffd100Open your "] .. DufforthTweaksHelperLocale.Prof(chosen.name) .. L[" window once to read your recipes.|r"] end
     if rank then
@@ -342,6 +353,23 @@ RefreshNow = function()
     Lv.panel.notice:SetText(notes[1] or "")
     Lv.panel.noticeHover:SetShown(#notes > 0)
 
+    -- Earlier steps (user, 2026-11-14): what you crafted from 1 up to your skill, folded under one header; open, they
+    -- show greyed as done, so you can look back at the whole plan. They come from the saved plan, not a new one.
+    local function Earlier()
+        if skill.rank > 1 then
+            local earlier = Lv.EarlierPlan(chosen, skill.rank, known, options, prices, sold)
+            if earlier and #earlier.steps > 0 then
+                Lv.rows[#Lv.rows + 1] = { earlierHeader = true, count = #earlier.steps, to = skill.rank }
+                if Lv.DB().showEarlier then
+                    for _, s in ipairs(earlier.steps) do Lv.rows[#Lv.rows + 1] = { step = s, done = true } end
+                end
+            end
+        end
+    end
+    if #plan.steps == 0 and not rank and skill.rank >= target then
+        Lv.FinishedView(chosen, skill, known, prices, sold, Earlier)
+        return
+    end
     if #plan.steps == 0 and not rank then
         -- The notes fill the list area here, so the small notice line stays empty (it showed the cap note twice).
         Lv.panel.notice:SetText("")
@@ -364,19 +392,6 @@ RefreshNow = function()
         Lv.panel.summary:SetText(string.format(L["To %d: buy %s of materials%s"], plan.reached, Lv.Money(buy),
             plan.learning > 0 and (L[", learn recipes for "] .. Lv.Money(plan.learning)) or ""))
     else
-        -- Earlier steps (user, 2026-11-14): the plan from 1 up to your skill, folded under one header; open, they show
-        -- greyed as done, so you can look back at the whole plan.
-        local function Earlier()
-            if skill.rank > 1 then
-                local earlier = Leveling.Plan(chosen.index, 1, skill.rank, known, options, prices, Leveling.Side(), sold)
-                if #earlier.steps > 0 then
-                    Lv.rows[#Lv.rows + 1] = { earlierHeader = true, count = #earlier.steps, to = skill.rank }
-                    if Lv.DB().showEarlier then
-                        for _, s in ipairs(earlier.steps) do Lv.rows[#Lv.rows + 1] = { step = s, done = true } end
-                    end
-                end
-            end
-        end
         if not rank then Earlier() end -- at your cap the next rank comes first, the earlier steps last
         for _, row in ipairs(top) do Lv.rows[#Lv.rows + 1] = row end
         local left = {} -- what's still in your bags for the next steps
@@ -392,11 +407,11 @@ RefreshNow = function()
                 if left[part.id] == nil then left[part.id] = Lv.BagCount(part.id) end
                 local have = math.min(left[part.id], need)
                 left[part.id] = left[part.id] - have
-                local partRow = { part = part, partOf = s, have = have, need = need }
+                local partRow = { part = part, partOf = s, have = have, need = need, made = s.made and s.made[part.id] or nil }
                 Lv.rows[#Lv.rows + 1] = partRow
                 -- A material you can craft (a glove for a glove): what it takes to make the rest yourself (user, 2026-11-14),
                 -- folded until you open it.
-                local subs = Leveling.NestedMaterials(part.id, need - have, chosen.index, skill.rank)
+                local subs = not partRow.made and Leveling.NestedMaterials(part.id, need - have, chosen.index, skill.rank) or nil
                 local nestKey = stepKey .. ":" .. part.id
                 local open = (Lv.DB().openNested or {})[nestKey] and true or false
                 if subs then partRow.foldKey, partRow.nestFold, partRow.folded = nestKey, true, not open end
@@ -418,6 +433,38 @@ RefreshNow = function()
         if skipped > 0 then Lv.rows[#Lv.rows + 1] = { skipped = skipped, profession = chosen.index } end
         Lv.panel.summary:SetText(#plan.steps > 0 and string.format(L["To %d: about %d crafts in %d steps"], plan.reached, plan.crafts, #plan.steps) or "")
     end
+    Lv.offset = math.max(0, math.min(Lv.offset, #Lv.rows - Lv.VisibleRows()))
+    Lv.Draw()
+end
+
+-- A full profession: what you did, the known recipes that pay, and the cooldowns with their buttons.
+local function Header(icon, name, sub)
+    return { plain = { icon = icon, name = name, sub = sub or "" } }
+end
+
+function Lv.FinishedView(chosen, skill, known, prices, sold, Earlier)
+    Lv.panel.notice:SetText(""); Lv.panel.empty:SetText(""); Lv.panel.total:SetText("")
+    Lv.rows = { Header("Interface\\Icons\\INV_Misc_Note_01", L["|cff40c040Profession full|r"],
+        L["What you did to level it, what pays now, and your cooldowns."]) }
+    local profit = Lv.ProfitRecipes(chosen, skill.rank, known, prices, sold)
+    Lv.rows[#Lv.rows + 1] = Header("Interface\\Icons\\INV_Misc_Coin_01", L["|cffffd100Recipes that pay now|r"],
+        #profit > 0 and L["Best first: what one craft brings (vendor, a fast auction seller or disenchanting) minus its materials."]
+        or L["None of your known recipes pays at the current prices."])
+    for i = 1, math.min(#profit, 15) do Lv.rows[#Lv.rows + 1] = profit[i] end
+    local cooldowns = Lv.CooldownRows(chosen, skill.rank, known, prices)
+    if #cooldowns > 0 then
+        Lv.rows[#Lv.rows + 1] = Header("Interface\\Icons\\INV_Misc_PocketWatch_01", L["|cffffd100Cooldowns|r"],
+            L["Craft each one when it is ready. Search finds the materials at the auction house."])
+        for _, row in ipairs(cooldowns) do
+            Lv.rows[#Lv.rows + 1] = row
+            for _, part in ipairs(row.step and row.step.candidate.parts or {}) do
+                local have = math.min(Lv.BagCount(part.id), part.count)
+                Lv.rows[#Lv.rows + 1] = { part = part, partOf = row.step, have = have, need = part.count }
+            end
+        end
+    end
+    Earlier() -- what you did, last: fold it or open it
+    Lv.panel.summary:SetText(string.format(L["%s is at %d. Hover a row for the details."], DufforthTweaksHelperLocale.Prof(chosen.name), skill.rank))
     Lv.offset = math.max(0, math.min(Lv.offset, #Lv.rows - Lv.VisibleRows()))
     Lv.Draw()
 end
@@ -448,12 +495,14 @@ function Leveling.Skip(recipe)
     local known = DufforthTweaksHelperCrafting.Known()
     known.skip = known.skip or {}
     known.skip[recipe[Lv.SPELL]] = true
+    Lv.replan = true -- the saved plan had it
     Lv.current.status = { at = Lv.Now(), text = string.format(L["%s is out of the plan."], recipe[Lv.NAME]) }
     Leveling.Refresh()
 end
 
 function Leveling.Unskip(professionIndex)
     local known = DufforthTweaksHelperCrafting.Known()
+    Lv.replan = true
     for _, r in ipairs(DufforthTweaksHelperLevelRecipes or {}) do
         if r[Lv.PROF] == professionIndex and known.skip then known.skip[r[Lv.SPELL]] = nil end
     end

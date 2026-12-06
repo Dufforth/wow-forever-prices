@@ -1,4 +1,5 @@
--- Shaman one-button helper, built like the Paladin and Druid ones on the same proven macro rules:
+-- The shaman's rules for the One-button helper (OneButton.lua: one switch, the shared DTH Button macro and the one
+-- next-spell icon for every class), built like the Paladin and Druid ones on the same proven macro rules:
 --  * on each press the game tries only the FIRST matching spell that uses the global cooldown;
 --  * "/castsequence ... X,nil" casts X once and then is skipped; reset=combat starts it over;
 --  * a castsequence step moves only when its spell is cast (a refused one stays).
@@ -12,10 +13,10 @@ local L = DufforthTweaksHelperL or setmetatable({}, { __index = function(_, k) r
 DufforthTweaksHelperShaman = DufforthTweaksHelperShaman or {}
 local P = DufforthTweaksHelperShaman
 local W = DufforthTweaksHelperWarrior
+local OB = DufforthTweaksHelperOneButton
 
-local MACRO_NAME = "DTH Shaman"
-local MACRO_ICON = "INV_MISC_QUESTIONMARK"
-local MACRO_LIMIT = 255
+local MACRO_NAME = OB.MACRO_NAME -- the shared One-button macro (OneButton.lua)
+local MACRO_LIMIT = OB.MACRO_LIMIT
 P.MACRO_NAME, P.MACRO_LIMIT = MACRO_NAME, MACRO_LIMIT
 
 local HEALS = { "Lesser Healing Wave", "Healing Wave" }
@@ -29,10 +30,7 @@ local function DB()
     local db = DufforthTweaksHelperDB
     db.shaman = db.shaman or {}
     local o = db.shaman
-    if o.enabled == nil then o.enabled = true end
-    if o.hint == nil then o.hint = true end
     if o.log == nil then o.log = true end
-    if o.buttonIcon == nil then o.buttonIcon = true end
     if o.shock == nil then o.shock = true end -- Flame Shock once a fight
     o.debug = o.debug or {}
     o.debug.errors = o.debug.errors or {}
@@ -72,10 +70,6 @@ local function SpellUsable(name)
     if C_Spell and C_Spell.IsSpellUsable then return C_Spell.IsSpellUsable(name) end
     if IsUsableSpell then return IsUsableSpell(name) end
     return false
-end
-local function SpellIcon(name)
-    if C_Spell and C_Spell.GetSpellTexture then return C_Spell.GetSpellTexture(name) end
-    return GetSpellTexture and GetSpellTexture(name)
 end
 local function SpellInRange(name)
     local result
@@ -163,7 +157,7 @@ function P.Update()
     local state = P.state
     if not P.IsShaman() then state.status = L["Only for shamans."]; return false end
     local options = DB()
-    if not options.enabled then state.status = L["Off."]; return false end
+    if not OB.On() then state.status = L["Off."]; return false end
     if Lockdown() then state.pending = true; return false end
     state.pending = false
     local known = W.KnownSpells()
@@ -171,14 +165,7 @@ function P.Update()
     local body = table.concat(lines, "\n")
     state.known, state.lines, state.dropped = known, lines, dropped
     if body == state.body then return false end -- unchanged: don't reset the sequences
-    local index = GetMacroIndexByName(MACRO_NAME)
-    local ok, err
-    if index and index > 0 then
-        ok, err = pcall(EditMacro, index, MACRO_NAME, MACRO_ICON, body)
-    else
-        ok, err = pcall(CreateMacro, MACRO_NAME, MACRO_ICON, body, true)
-        if ok and (not err or err == 0) then ok, err = false, L["no free character macro slot"] end
-    end
+    local ok, err = OB.SaveMacro(MACRO_NAME, body)
     if not ok then
         state.status = L["|cffff5555Couldn't save the macro: "] .. tostring(err) .. "|r"
         return false
@@ -199,11 +186,7 @@ function P.SafeUpdate()
     return ok and result
 end
 
-function P.PickUp()
-    if Lockdown() then return end
-    P.SafeUpdate()
-    if PickupMacro then PickupMacro(MACRO_NAME) end
-end
+function P.PickUp() OB.PickUp() end
 
 -- ---- Reading auras: the shield on you, the Flame Shock on your target ----
 
@@ -317,89 +300,29 @@ function P.FollowTry(kind, name)
     W.SequencePressed(lines, facts, now)
 end
 
--- ---- The icon and the picture on the button ----
+-- ---- The shaman's rules for the one icon and the picture on the button (OneButton.lua draws them) ----
 
-local hint
-local overlays = {}
-P.overlays = overlays
+P.RefreshButtons = function() OB.RefreshButtons() end
 
-function P.RefreshButtons()
-    if not GetActionInfo then return end
-    local index = GetMacroIndexByName and GetMacroIndexByName(MACRO_NAME) or 0
-    for _, overlay in pairs(overlays) do overlay.active = false end
-    if index and index > 0 then
-        for _, button in ipairs(W.AllBarButtons()) do
-            local slot = button and W.ButtonSlot(button)
-            if slot then
-                local kind, id = GetActionInfo(slot)
-                local name = GetActionText and GetActionText(slot)
-                if kind == "macro" and (id == index or name == MACRO_NAME) then
-                    local overlay = overlays[button]
-                    if not overlay and not Lockdown() then
-                        overlay = CreateFrame("Frame", nil, button)
-                        overlay:SetAllPoints(button)
-                        overlay:SetFrameLevel((button:GetFrameLevel() or 1) + 2)
-                        overlay:EnableMouse(false)
-                        overlay.icon = overlay:CreateTexture(nil, "OVERLAY")
-                        overlay.icon:SetPoint("TOPLEFT", 2, -2)
-                        overlay.icon:SetPoint("BOTTOMRIGHT", -2, 2)
-                        overlays[button] = overlay
-                    end
-                    if overlay then overlay.active = true end
-                end
-            end
-        end
-    end
-    for _, overlay in pairs(overlays) do overlay:SetShown(overlay.active and DB().buttonIcon and true or false) end
-end
-
-local function ShowOnButtons(spell, ready)
-    local texture = spell and SpellIcon(spell)
-    for _, overlay in pairs(overlays) do
-        overlay:SetShown(overlay.active and DB().buttonIcon and texture ~= nil or false)
-        if overlay.active and texture then
-            overlay.icon:SetTexture(texture)
-            overlay.icon:SetDesaturated(not ready)
-        end
-    end
-end
-
-local lastAlert = 0
-local function Alert(text, spell)
-    if GetTime() - lastAlert > 3 and PlaySound and SOUNDKIT and SOUNDKIT.RAID_WARNING then PlaySound(SOUNDKIT.RAID_WARNING) end
-    lastAlert = GetTime()
-    hint:Show()
-    hint.icon:SetTexture(SpellIcon(spell) or "Interface\\Icons\\INV_Misc_QuestionMark")
-    hint.icon:SetDesaturated(false)
-    hint.spell:SetText("|cffff3030" .. spell .. "!|r")
-    hint.notes:SetText(text)
-end
-
-function P.UpdateHint()
-    if not hint then return end
-    if not P.IsShaman() then hint:Hide(); return end
-    local facts = P.Facts()
-    local spell, ready, note = P.Pick(facts)
+function P.IconPick()
+    local spell, ready, note = P.Pick(P.Facts())
     P.currentPick = spell
-    ShowOnButtons(spell, ready)
-    local prompt, why = P.OwnKeyPrompt(facts, SpellReady, W.TargetCasting(), HealthPercent(), facts.inCombat and P.ShieldUp() or nil)
-    if prompt then Alert(why, prompt); return end
-    local hostile = UnitExists("target") and UnitCanAttack("player", "target") and not UnitIsDead("target")
-    local show = DB().hint and (hostile or UnitAffectingCombat("player")) or hint.unlocked
-    hint:SetShown(show and true or false)
-    if not show then return end
-    local texture = spell and SpellIcon(spell)
-    if not texture and not hint.unlocked then hint:Hide(); return end
-    hint.icon:SetTexture(texture or "Interface\\Icons\\INV_Misc_QuestionMark")
-    hint.icon:SetDesaturated(not ready)
+    return spell, ready, note
+end
+
+function P.IconPrompt()
+    local facts = P.Facts()
+    return P.OwnKeyPrompt(facts, SpellReady, W.TargetCasting(), HealthPercent(), facts.inCombat and P.ShieldUp() or nil)
+end
+
+function P.IconNotes(_, _, note)
     local notes = {}
     if note then notes[#notes + 1] = note end
     local mana = ManaPercent()
     if mana and mana < 20 then notes[#notes + 1] = L["|cff5599ffLow mana|r"] end
     local enemies = W.EnemyCount()
     if enemies >= 2 then notes[#notes + 1] = enemies .. L[" enemies"] end
-    hint.spell:SetText(hint.unlocked and L["Drag to move"] or (ready and spell or ("|cff909090" .. tostring(spell) .. "|r")))
-    hint.notes:SetText(table.concat(notes, "\n"))
+    return table.concat(notes, "\n")
 end
 
 -- ---- Fight log (DufforthTweaksHelperDB.shaman.fights, written on /reload or logout) ----
@@ -503,54 +426,31 @@ end
 function P.FightCount() return #DB().fights end
 function P.ClearLog() DB().fights = {}; DB().macros = {} end
 
--- ---- The icon frame ----
+-- ---- Rules and the small clock (the fight log's samples) ----
 
-local function BuildHint()
-    local options = DB()
-    hint = CreateFrame("Frame", "DufforthTweaksHelperShamanHint", UIParent)
-    hint:SetSize(44, 44)
-    local p = options.hintPoint
-    hint:SetPoint(p and p[1] or "CENTER", UIParent, p and p[2] or "CENTER", p and p[3] or 0, p and p[4] or -160)
-    hint:SetMovable(true); hint:SetClampedToScreen(true)
-    hint:RegisterForDrag("LeftButton")
-    hint:SetScript("OnDragStart", function(self) if self.unlocked then self:StartMoving() end end)
-    hint:SetScript("OnDragStop", function(self)
-        self:StopMovingOrSizing()
-        local point, _, relative, x, y = self:GetPoint()
-        DB().hintPoint = { point, relative, x, y }
-    end)
-    hint.icon = hint:CreateTexture(nil, "ARTWORK")
-    hint.icon:SetAllPoints()
-    hint.spell = hint:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    hint.spell:SetPoint("TOP", hint, "BOTTOM", 0, -2)
-    hint.notes = hint:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    hint.notes:SetPoint("TOP", hint.spell, "BOTTOM", 0, -2)
-    hint.notes:SetWidth(200)
-    hint.notes:SetJustifyH("CENTER")
-    hint:Hide()
+OB.Register("SHAMAN", {
+    state = P.state, update = P.SafeUpdate,
+    rebuild = function() P.state.body = nil; return P.SafeUpdate() end,
+    pick = P.IconPick, prompt = P.IconPrompt, notes = P.IconNotes,
+    options = { { label = L["Cast Flame Shock once a fight"],
+        tip = L["Flame Shock costs mana and only pays off in longer fights. Turn it off to cast only Lightning Bolt. Your fight log shows how long fights last."],
+        get = function() return DB().shock end,
+        set = function(on) DB().shock = on; P.state.body = nil; P.SafeUpdate() end } },
+    help = L["|cffffd100How to use it:|r 1. Click |cffffd100Put it on my cursor|r. 2. Drop it on your action bar. 3. Press only that key in fights: Flame Shock once, then Lightning Bolt on every press.\nHold |cffffd100Shift|r for Earth Shock (interrupt), |cffffd100Ctrl|r to heal yourself, |cffffd100Alt|r to put Lightning Shield back up. Totems and Ancestral Spirit stay on their own keys. Out of combat the first press gives you Lightning Shield."],
+    preview = function() return P.state.lines and (L["The macro:\n"] .. table.concat(P.state.lines, "\n")) or "" end,
+})
+
+local function StartClock()
     local elapsed = 0
     local ticker = CreateFrame("Frame")
-    local guarded = P.Guard("icon", function(delta) P.UpdateHint(); P.Sample(delta) end)
+    local sample = P.Guard("sample", P.Sample)
     ticker:SetScript("OnUpdate", function(_, delta)
         elapsed = elapsed + delta
         if elapsed < 0.1 then return end
         local step = elapsed
         elapsed = 0
-        guarded(step)
+        sample(step)
     end)
-end
-P.BuildHint = BuildHint
-
-function P.SetHintUnlocked(on)
-    if not hint then return end
-    hint.unlocked = on and true or false
-    hint:EnableMouse(hint.unlocked)
-    P.UpdateHint()
-end
-function P.HintUnlocked() return hint and hint.unlocked or false end
-if DufforthTweaksHelper and DufforthTweaksHelper.RegisterMovable then
-    DufforthTweaksHelper.RegisterMovable({ label = L["Shaman icon"], get = function() return hint end,
-        enter = function() P.SetHintUnlocked(true) end, leave = function() P.SetHintUnlocked(false) end })
 end
 
 -- ---- Events ----
@@ -563,7 +463,7 @@ Listen(events, { "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED"
 events:SetScript("OnEvent", P.Guard("events", function(_, event, a, b, c, ...)
     if event == "PLAYER_LOGIN" then
         DB().debug.errors = {}
-        if P.IsShaman() then BuildHint() end
+        if P.IsShaman() then StartClock() end
         return
     end
     if not P.IsShaman() then return end

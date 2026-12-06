@@ -492,7 +492,7 @@ events:SetScript("OnEvent", W.Guard(L["macro events"], function(_, event, unit, 
     if event == "PLAYER_LOGIN" then
         -- Errors start fresh each session, so the saved file shows only the current version's.
         S.DB().debug.errors = {}
-        if W.IsWarrior() then S.BuildHint() end
+        if W.IsWarrior() then S.StartClock() end
         return
     end
     if not W.IsWarrior() then return end

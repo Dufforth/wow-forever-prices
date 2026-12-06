@@ -1,7 +1,8 @@
--- Warrior one-button helper.
+-- The warrior's rules for the One-button helper (OneButton.lua: one switch, the shared DTH Button macro and the one
+-- next-spell icon for every class).
 --
 -- The game lets nothing change what a button casts during combat, so this works in two parts:
---  * Between fights it rewrites the "DTH Warrior" macro: only spells you know, stance numbers
+--  * Between fights it rewrites the "DTH Button" macro: only spells you know, stance numbers
 --    that match your stance bar, Battle Shout only when the buff is missing or about to end, and
 --    a second part on a hidden button when it doesn't fit in 255 characters.
 --  * During fights an icon shows what the button will cast next, plus how many enemies are on
@@ -13,12 +14,12 @@ local W = DufforthTweaksHelperWarrior
 local S = {}
 DufforthTweaksHelperWarrior._ = S -- private pieces shared by this module's files
 
-S.MACRO_NAME = L["DTH Warrior"]
+local OB = DufforthTweaksHelperOneButton
+S.MACRO_NAME = OB.MACRO_NAME
 -- Two buttons that never mix (user, 2026-11-21: "1 for aoe and another for single target damage do
--- not mix rotations"): DTH Warrior hits one enemy, DTH Warrior AoE hits every enemy around you.
-S.MACRO_AOE = L["DTH Warrior AoE"]
-S.MACRO_ICON = "INV_MISC_QUESTIONMARK" -- the question mark shows the spell the macro will cast
-S.MACRO_LIMIT = 255
+-- not mix rotations"): DTH Button hits one enemy, DTH Button AoE hits every enemy around you.
+S.MACRO_AOE = OB.MACRO_AOE
+S.MACRO_LIMIT = OB.MACRO_LIMIT
 S.SHOUT = "Battle Shout"
 S.SHOUT_KEEP_SECONDS = 45 -- leave Battle Shout out of the macro while it has this long left
 S.VICTORIOUS = L["Victorious"] -- the buff a kill that gives XP or honor puts on you (Victory Rush)
@@ -70,11 +71,8 @@ function S.DB()
     local db = DufforthTweaksHelperDB
     db.warrior = db.warrior or {}
     local o = db.warrior
-    if o.enabled == nil then o.enabled = true end
-    if o.hint == nil then o.hint = true end
     if o.charge == nil then o.charge = true end
     if o.log == nil then o.log = true end
-    if o.buttonIcon == nil then o.buttonIcon = true end
     o.debug = o.debug or {}
     o.debug.events = o.debug.events or {}
     o.debug.errors = o.debug.errors or {}

@@ -81,6 +81,7 @@ end
 function UI.UpdateArrow()
     if not DufforthTweaksHelperGuide then return end
     local a, t = Arrow(), UI.target
+    if not UI.GuideOn() then UI.target = nil; a:Hide(); return end
     if not Gu.DB().arrow or not t or (DufforthTweaksHelper.EditMode and DufforthTweaksHelper.EditMode()) then
         UI.LogChange("arrow", "arrow", not Gu.DB().arrow and "hidden: turned off (Menu > Waypoint arrow)" or (not t and L["hidden: no target"]) or "edit mode")
         if not (DufforthTweaksHelper.EditMode and DufforthTweaksHelper.EditMode()) then a:Hide() end
@@ -199,6 +200,7 @@ end
 function UI.ApplyLook()
     local f = Gu.box
     if not f then return end
+    if not UI.GuideOn() then return end
     local db = Gu.DB()
     local scale, alpha = db.scale or 1, db.opacity or 1
     local hidden = UI.Hidden()
@@ -225,9 +227,23 @@ function UI.ApplyLook()
     end
 end
 
+-- Guide off: the box, the targets and item bars, the arrow, the round icon and the map and minimap pins all go away.
+function UI.GuideTeardown()
+    UI.wasOff = true
+    if Gu.box then Gu.box:Hide() end
+    UI.ShowBars(); UI.target, UI.model = nil, nil
+    if arrow then arrow:Hide() end
+    pcall(UI.UpdateIcon)
+    UI.miniKey, UI.mapDrawnFor = nil, nil
+    pcall(UI.DrawMinimapPins, nil)
+    if UI.DrawMapLines then pcall(UI.DrawMapLines) end
+end
+
 function UI.Refresh()
     if not DufforthTweaksHelperGuideData or not DufforthTweaksHelperGuide then return end
     local f = Gu.Box()
+    if not UI.GuideOn() then UI.GuideTeardown(); return end -- Settings switch: nothing of the guide shows or updates
+    if UI.wasOff then UI.wasOff, UI.miniKey, UI.mapDrawnFor = nil, nil, nil end -- turned back on: draw everything again
     if not Gu.DB().shown then f:Hide(); UI.ShowBars(); UI.target = nil; if arrow then arrow:Hide() end; return end
     if DufforthTweaksHelper.EditMode and DufforthTweaksHelper.EditMode() then return end
     if not f.sized then f:SetWidth(f.w); f.sized = true end -- over any size the game restored
@@ -446,7 +462,7 @@ function UI.UpdateIcon()
     if model and model.rxp and model.RxNumber and model.RxStepOf and current then number = model:RxNumber(model:RxStepOf(current)) or current end
     b.num:SetText(number and (L["Step "] .. number) or "")
     b.text = d and string.gsub(d.action or "", "|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") or nil
-    local show = Gu.DB().shown and UI.Hidden()
+    local show = UI.GuideOn() and Gu.DB().shown and UI.Hidden()
     b:SetShown(show and true or false)
     if DufforthTweaksHelperMinimap_SetBadge then DufforthTweaksHelperMinimap_SetBadge(show and d and d.icon or nil) end
 end
@@ -568,6 +584,7 @@ for _, event in ipairs({ "PLAYER_LOGIN", "QUEST_ACCEPTED", "QUEST_TURNED_IN", "Q
     "PLAYER_REGEN_ENABLED", "LEARNED_SPELL_IN_SKILL_LINE", "SPELLS_CHANGED", "PLAYER_XP_UPDATE", "PLAYER_REGEN_DISABLED", "PLAYER_ENTERING_WORLD" }) do pcall(watcher.RegisterEvent, watcher, event) end
 local soon = false
 watcher:SetScript("OnEvent", function(_, event, a1)
+    if not UI.GuideOn() and event ~= "PLAYER_LOGIN" then return end -- guide off: no logging, no redraws
     if event == "PLAYER_LOGIN" then
         pcall(UI.LogLogin)
         -- Questie's yellow objective icons when it's installed (user, 2026-11-14).

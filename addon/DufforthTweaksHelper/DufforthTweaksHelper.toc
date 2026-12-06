@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: Dufforth Tweaks Helper
 ## Notes: Disenchanting, crafting and leveling help. Says in item tooltips whether to disenchant, sell on the auction house or sell to a vendor, disenchants BoE gear one click at a time, recommends gear worth crafting to disenchant, plans the cheapest way to level a profession, keeps a one-button warrior macro up to date, recommends consumables and gear upgrades for your class, and says what's worth doing in your zone.
-## Version: 4.37.7
+## Version: 4.38.1
 ## X-License: Leveling route data CC BY-NC-SA 4.0 (Forever quest places from RestedXP Guides)
 ## X-Credits: RestedXP Guides (Forever quest places), CMaNGOS Classic database
 ## IconTexture: Interface\AddOns\DufforthTweaksHelper\Media\GuideIcon
@@ -10,18 +10,24 @@
 Locale.lua
 LocaleES.lua
 Core.lua
+Settings.lua
 Prices.lua
 Crafts.lua
 CraftsData.lua
 Disenchant.lua
 AutoDisenchant.lua
 Crafting.lua
+CraftingView.lua
+CraftingStock.lua
+CraftingTab.lua
 LevelingData.lua
 Leveling.lua
 LevelingGame.lua
 LevelingPanel.lua
+LevelingDone.lua
 LevelingCraft.lua
 LevelingUI.lua
+OneButton.lua
 Warrior.lua
 WarriorMacro.lua
 WarriorNext.lua
@@ -75,9 +81,23 @@ GuideUIArrow.lua
 GuideRxUI.lua
 LevelLog.lua
 QuestAuto.lua
+GameplayLog.lua
+GameplayLogGame.lua
+GameplayLogEvents.lua
+GameplayAdvisorSim.lua
+GameplayAdvisor.lua
+GameplayAdvisorSummary.lua
+GameplayLogPanel.lua
+SpellCalc.lua
+SpellCalcLive.lua
+ActionBarValues.lua
+SpellAdvisor.lua
+SpellAdvisorUI.lua
+SpellValuesSettings.lua
 MenuKit.lua
 MenuDisenchant.lua
 MenuMacros.lua
 MenuClass.lua
+MenuSettings.lua
 MenuMinimap.lua
 Menu.lua

@@ -17,7 +17,13 @@ local classViews, deViews = K.classViews, K.deViews
 -- Professions plans profession skill-ups; it was called Leveling until the user said "this is not
 -- leveling is profesion leveling" (2026-11-27). Saved "Leveling" and /dth leveling still open it.
 -- Alts lists every character's rested XP (user, 2026-11-27: "i want to see all my alts reste experience amount in a tab").
-local TABS = { "Disenchant", "Professions", "Zone", "Grind", "Fishing", "Mining", "Money", "Alts", "Class" }
+-- Grind, Mining, Money and the hunter's Pets view were removed from the window on 2026-12-06 (user: not used); their
+-- files and saved data stay. The order the tabs show in is Settings.lua's (Alts, class, Professions, then the rest).
+local TABS = { "Disenchant", "Professions", "Zone", "Fishing", "Alts", "Class", "Settings" }
+K.TABS = TABS
+local S = DufforthTweaksHelperSettings
+local ALIAS = { Leveling = "Professions", Warrior = "Class", Crafting = "Disenchant" } -- saved names from older versions
+local function Ordered() return S and S.Order(TABS) or TABS end
 -- A flat dark window like the leveling guide, with slim flat tabs, resizable both ways (user, 2026-11-14).
 -- 4.37.6 modern look (user: "the interface looks rusty"): slate background with a thin border, a darker
 -- tab strip and footer with hairlines, flat bordered buttons (the game's red panel buttons are
@@ -28,9 +34,9 @@ local WIDTH = K.WIDTH
 
 local menu
 
--- Tabs that need a profession: Fishing (Fishing).
+-- A tab can be hidden in Settings; Fishing also needs the Fishing skill.
 local function TabShown(name)
-    if name == "Mining" then return DufforthTweaksHelperMining ~= nil and DufforthTweaksHelperMiningData ~= nil end
+    if S and not S.TabOn(name) then return false end
     if name == "Fishing" then
         if not DufforthTweaksHelperFishing then return false end
         local ok, spell = pcall(DufforthTweaksHelperFishing.Spell)
@@ -39,10 +45,16 @@ local function TabShown(name)
     return true
 end
 
+-- The tab to open when the saved one is gone: the first shown one in the tab order.
+local function Fallback()
+    for _, name in ipairs(Ordered()) do if TabShown(name) and pages[name] then return name end end
+    return "Settings"
+end
+
 -- ---- Tabs ----
 local function ShowTab(name)
-    if not TabShown(name) then name = "Professions" end
-    if not pages[name] then name = "Professions" end
+    name = ALIAS[name] or name
+    if not TabShown(name) or not pages[name] then name = Fallback() end
     for _, tab in ipairs(TABS) do
         if pages[tab] then pages[tab]:SetShown(tab == name) end
     end
@@ -56,14 +68,14 @@ local function LayoutTabs()
     if not menu then return end
     local open = DB().menuTab
     if open and not TabShown(open) then
-        open = "Professions"; DB().menuTab = open
+        open = Fallback(); DB().menuTab = open
         for _, tab in ipairs(TABS) do if pages[tab] then pages[tab]:SetShown(tab == open) end end
     end
     -- Every tab fits between the left edge and the X, whatever the count and the class name (user, 2026-11-28:
     -- "Paladin" was drawn past the X). Each tab is as wide as its name plus padding; when they don't all fit,
     -- they shrink in proportion and a squeezed name is cut, with the full name on hover.
     local shown = {}
-    for _, name in ipairs(TABS) do
+    for _, name in ipairs(Ordered()) do
         local b = tabButtons[name]
         if b then
             local on = TabShown(name)
@@ -130,27 +142,16 @@ local builders = {
         if not DufforthTweaksHelperZone then Note(page, RESTART); return end
         DufforthTweaksHelperZone.BuildPanel(page, K.PAGE_WIDTH)
     end,
-    Grind = function(page)
-        if not DufforthTweaksHelperGrind then Note(page, RESTART); return end
-        DufforthTweaksHelperGrind.BuildPanel(page, K.PAGE_WIDTH)
-    end,
     Fishing = function(page)
         if not DufforthTweaksHelperFishing then Note(page, RESTART); return end
         DufforthTweaksHelperFishing.BuildPanel(page, K.PAGE_WIDTH)
-    end,
-    Mining = function(page)
-        if not DufforthTweaksHelperMining then Note(page, RESTART); return end
-        refreshers[#refreshers + 1] = DufforthTweaksHelperMining.BuildPanel(page, K.PAGE_WIDTH)
-    end,
-    Money = function(page)
-        if not DufforthTweaksHelperMoney then Note(page, RESTART); return end
-        DufforthTweaksHelperMoney.BuildPanel(page, K.PAGE_WIDTH)
     end,
     Alts = function(page)
         if not DufforthTweaksHelperRested then Note(page, RESTART); return end
         refreshers[#refreshers + 1] = DufforthTweaksHelperRested.BuildPanel(page, K.PAGE_WIDTH)
     end,
     Class = function(page) K.BuildClass(page) end,
+    Settings = function(page) K.BuildSettings(page) end,
 }
 
 -- (Re)builds every page for the current width: the panels lay out their rows from it.
@@ -168,6 +169,7 @@ local function BuildPages()
             -- The error shows on the tab itself; no chat message (the user can't follow chat).
         end
     end
+    if K.ApplyVisual then pcall(K.ApplyVisual) end -- text size for the pages just built
 end
 
 -- A new size from the corner: remembered, and the pages are rebuilt when the width changed.
@@ -179,13 +181,13 @@ local function ApplySize(w, h)
         K.PAGE_WIDTH = w - 16
         BuildPages()
     end
-    ShowTab(DB().menuTab or "Professions")
+    ShowTab(DB().menuTab or Fallback())
     if DufforthTweaksHelperLeveling and DufforthTweaksHelperLeveling.Refresh then pcall(DufforthTweaksHelperLeveling.Refresh) end
 end
 
 local TAB_NAMES = { disenchant = "Disenchant", crafting = "Disenchant", leveling = "Professions", professions = "Professions",
     profession = "Professions", prof = "Professions", zone = "Zone",
-    grind = "Grind", fishing = "Fishing", fish = "Fishing", warrior = "Class", druid = "Class", paladin = "Class", shaman = "Class", class = "Class", consumables = "Class", gear = "Class", levellog = "Class", log = "Class", rested = "Alts", alts = "Alts" }
+    fishing = "Fishing", fish = "Fishing", warrior = "Class", druid = "Class", paladin = "Class", shaman = "Class", class = "Class", consumables = "Class", gear = "Class", levellog = "Settings", log = "Settings", settings = "Settings", rested = "Alts", alts = "Alts" }
 
 local function BuildFrame()
     menu = CreateFrame("Frame", "DufforthTweaksHelperMenu", UIParent, "BackdropTemplate")
@@ -238,7 +240,7 @@ local function BuildChrome()
     close:SetScript("OnEnter", function(self) ShowTip(self, L["Close (Esc). /dth opens it again."]) end)
     close:SetScript("OnLeave", function() GameTooltip:Hide() end)
     for _, name in ipairs(TABS) do
-        local tab = Flat(menu, name == "Class" and ((UnitClass and UnitClass("player")) or L["Class"]) or L[name], 70, 20)
+        local tab = Flat(menu, K.TabName(name), 70, 20)
         tab.isTab = true
         tab.classTab = name == "Class" or nil
         for _, t in ipairs(tab.edges) do t:Hide() end -- tabs sit flat on the strip, no box
@@ -258,9 +260,7 @@ local function BuildFooter()
     local mini = Flat(menu, L["Minimap button"], 100, 18)
     mini:SetPoint("BOTTOMLEFT", 6, 6)
     mini:SetScript("OnClick", function()
-        DB().minimap = DB().minimap or {}
-        DB().minimap.hide = not DB().minimap.hide
-        if DufforthTweaksHelperMinimapButton then DufforthTweaksHelperMinimapButton:SetShown(not DB().minimap.hide) end
+        K.SetMinimapShown(not K.MinimapShown())
         RefreshMenu()
     end)
     mini:SetScript("OnEnter", function(self) ShowTip(self, L["Shows or hides the minimap button (green: shown). Left-click on it opens this window, right-click the disenchant list, drag moves it. If hidden, type /dufforth."]) end)
@@ -309,6 +309,7 @@ local function MigrateSavedTab()
     if DB().menuTab == "Gather" then DB().menuTab = nil end -- removed
     if DB().menuTab == "Leveling" then DB().menuTab = "Professions" end -- renamed (user, 2026-11-27)
     if DB().classView == "rested" then DB().classView = nil end -- moved to the Alts tab
+    if DB().classView == "log" then DB().classView = nil end -- the leveling log moved to Settings (2026-12-06)
 end
 
 local function Build()
@@ -319,7 +320,8 @@ local function Build()
     BuildFooter()
     BuildGrip()
     MigrateSavedTab()
-    ShowTab(pages[DB().menuTab or ""] and DB().menuTab or "Professions")
+    pcall(K.ApplyVisual)
+    ShowTab(DB().menuTab or Fallback())
 end
 
 local function ToggleMenu(tab)
@@ -327,7 +329,7 @@ local function ToggleMenu(tab)
     if tab and TAB_NAMES[tab] then
         if (tab == "warrior" or tab == "druid" or tab == "paladin" or tab == "shaman") and classViews.macro then K.ShowClassView("macro")
         elseif (tab == "consumables" or tab == "gear") and classViews[tab] then K.ShowClassView(tab)
-        elseif (tab == "levellog" or tab == "log") and classViews.log then K.ShowClassView("log")
+        elseif tab == "levellog" or tab == "log" then DB().settingsView = "logs"
         elseif tab == "crafting" then K.ShowDisenchantView("craft")
         elseif tab == "disenchant" then K.ShowDisenchantView("settings") end
         ShowTab(TAB_NAMES[tab])

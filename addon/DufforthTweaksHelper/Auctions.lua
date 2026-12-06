@@ -95,6 +95,12 @@ function A.Cancelled(auctionID)
 end
 
 -- ---- The auction house's list of your auctions ----
+-- A sale whose money is not seen in the mail yet (the game sends it about an hour after the sale).
+local function Sale(c, now)
+    c.sales = c.sales or {}
+    c.sales[#c.sales + 1] = now
+end
+
 -- Units dropped before their sold mail was read, so that mail doesn't take them off twice.
 local function Gone(c, name, units)
     if name and units > 0 then c.gone[name] = (c.gone[name] or 0) + units end
@@ -152,10 +158,12 @@ function A.Sync(owned)
         if not used[e] then
             if e.id and soldIDs[e.id] then
                 Gone(c, e.name, e.qty or 1)
+                Sale(c, now)
             elseif A.IsExpired(e, now) or now - (e.posted or 0) < A.GRACE then
                 kept[#kept + 1] = e
             else
                 Gone(c, e.name, e.qty or 1) -- left before its time: sold or cancelled
+                Sale(c, now) -- a cancel was removed already, by its own event
             end
         end
     end
@@ -215,6 +223,7 @@ function A.Buyer(message)
         if e.name == name and not e.mailed then
             Sold(c, name, 1, Now())
             Gone(c, name, 1)
+            Sale(c, Now())
             return
         end
     end
@@ -275,7 +284,10 @@ function A.ReadMail()
     for mail, n in pairs(sold) do
         local name, qty = mail:match("^(.*)\n(%d+)$")
         local new = n - (c.mail.sold[mail] or 0)
-        if new > 0 then Sold(c, name, new * tonumber(qty), now) end
+        if new > 0 then
+            Sold(c, name, new * tonumber(qty), now)
+            for _ = 1, new do if c.sales then table.remove(c.sales, 1) end end -- now counted as a mail
+        end
     end
     local names = {}
     for name in pairs(expired) do names[name] = true end
@@ -294,6 +306,17 @@ function A.ReadMail()
         end
     end
     c.mail = seen
+    if not partial then
+        -- The whole inbox was read: what ended and has no mail here was already taken, and so was old sale money.
+        for _, e in ipairs(c.list) do
+            if not e.mailed and not e.collected and e.ends and e.ends < now - A.GRACE and not expired[e.name] then
+                e.collected = true
+            end
+        end
+        for k = #(c.sales or {}), 1, -1 do
+            if now - c.sales[k] > 3600 + A.GRACE then table.remove(c.sales, k) end
+        end
+    end
 end
 
 -- ---- What the Alts tab shows ----
@@ -305,11 +328,18 @@ function A.Forget(key)
     for k = #(c.list or {}), 1, -1 do
         if A.IsExpired(c.list[k], now) then table.remove(c.list, k) end
     end
+    c.sales = nil
+    if c.mail then c.mail.sold = {} end
 end
 
 -- One character's numbers. `data` is nil when nothing was ever saved for it.
 function A.Summary(data, now)
-    local out = { up = 0, expired = 0, soon = 0, known = data ~= nil, items = {} }
+    -- Only what waits in the mail counts (user, 2026-12-05: "i need to know when an item is expired or sold"):
+    -- expired = its mail was seen; ended = time is up, sold or expired not known yet; money = sales not picked up.
+    -- What was taken from the mail is forgotten: reposted, sold to a vendor or disenchanted, it is not tracked.
+    local out = { up = 0, expired = 0, ended = 0, money = 0, soon = 0, known = data ~= nil, items = {} }
+    for _, n in pairs(data and data.mail and data.mail.sold or {}) do out.money = out.money + n end
+    out.money = out.money + #(data and data.sales or {})
     for k = #(data and data.list or {}), 1, -1 do
         local e = data.list[k]
         if A.IsExpired(e, now) and now - (e.ends or now) > A.MAIL_DAYS * DAY then
@@ -317,9 +347,10 @@ function A.Summary(data, now)
         end
     end
     for _, e in ipairs(data and data.list or {}) do
-        out.items[#out.items + 1] = e
-        if A.IsExpired(e, now) then
-            out.expired = out.expired + 1
+        if not e.collected then out.items[#out.items + 1] = e end
+        if e.collected then
+        elseif A.IsExpired(e, now) then
+            if e.mailed then out.expired = out.expired + 1 else out.ended = out.ended + 1 end
         else
             out.up = out.up + 1
             if e.ends - now <= A.SOON then out.soon = out.soon + 1 end
@@ -329,6 +360,14 @@ function A.Summary(data, now)
     table.sort(out.items, function(a, b) return (a.ends or 0) < (b.ends or 0) end)
     return out
 end
+
+-- Something to pick up in this character's mail.
+-- The expiry alerts can be switched off in Settings (then only the counts stay).
+function A.AlertsOn()
+    local S = DufforthTweaksHelperSettings
+    return not S or S.On("auctionAlerts")
+end
+function A.Waiting(row) return A.AlertsOn() and row.expired + row.ended + row.money > 0 end
 
 -- Every character the Alts tab knows. With `top`, the ones to log in for come first, then the soonest to end.
 function A.Rows(me, now, top)
@@ -346,8 +385,8 @@ function A.Rows(me, now, top)
         rows[#rows + 1] = row
     end
     local function rank(r)
-        if r.expired > 0 then return 1 end
-        if r.soon > 0 then return 2 end
+        if A.Waiting(r) then return 1 end
+        if r.soon > 0 and A.AlertsOn() then return 2 end
         if r.up > 0 then return 3 end
         return r.known and 4 or 5
     end
@@ -371,7 +410,7 @@ end
 function A.ToRepost(me, now)
     local names, keys = {}, {}
     for _, row in ipairs(A.Rows(me, now, true)) do
-        if row.expired > 0 then names[#names + 1] = row.char; keys[row.key] = true end
+        if A.Waiting(row) then names[#names + 1] = row.char; keys[row.key] = true end
     end
     return names, keys
 end
@@ -404,7 +443,8 @@ function A.RowTip(row, now)
         end
     end
     if #row.items > 12 then lines[#lines + 1] = string.format(L["and %d more"], #row.items - 12) end
-    if row.expired > 0 then lines[#lines + 1] = L["Right-click: forget the expired ones."] end
+    if row.money > 0 then lines[#lines + 1] = R.Paint("good", string.format(L["Money in the mail: %d sales"], row.money)) end
+    if A.Waiting(row) then lines[#lines + 1] = L["Right-click: forget what is waiting (already picked up)."] end
     return table.concat(lines, "\n")
 end
 
@@ -471,9 +511,13 @@ function A.BuildSection(page, inner, changed)
             local state
             if not row.known then
                 state = R.Paint("low", L["Visit the AH on this character once"])
-            elseif row.expired > 0 then
-                state = R.Paint("full", string.format(L["Expired: %d, log in to repost"], row.expired))
-            elseif row.soon > 0 then
+            elseif A.Waiting(row) then
+                local parts = {}
+                if row.money > 0 then parts[#parts + 1] = R.Paint("good", string.format(L["%d sold"], row.money)) end
+                if row.expired > 0 then parts[#parts + 1] = R.Paint("full", string.format(L["%d expired"], row.expired)) end
+                if row.ended > 0 then parts[#parts + 1] = R.Paint("soon", string.format(L["%d ended"], row.ended)) end
+                state = L["Mail:"] .. " " .. table.concat(parts, ", ")
+            elseif row.soon > 0 and A.AlertsOn() then
                 state = R.Paint("soon", string.format(L["%d expire within 1 h"], row.soon))
             else
                 state = R.Paint("low", row.up > 0 and L["Nothing yet"] or L["Nothing listed."])
@@ -499,6 +543,8 @@ function A.BuildSection(page, inner, changed)
                     r.cells[c.key]:SetPoint("TOPLEFT", c.x - 8, -2); r.cells[c.key]:SetWidth(c.w)
                 end
                 if row.expired > 0 then r.band:SetColorTexture(0.55, 0.12, 0.12, 0.35)
+                elseif row.ended > 0 then r.band:SetColorTexture(0.45, 0.36, 0.05, 0.30)
+                elseif row.money > 0 then r.band:SetColorTexture(0.12, 0.45, 0.18, 0.30)
                 elseif row.soon > 0 then r.band:SetColorTexture(0.45, 0.36, 0.05, 0.30)
                 elseif row.me then r.band:SetColorTexture(0.30, 0.55, 0.90, 0.14)
                 else r.band:SetColorTexture(1, 1, 1, k % 2 == 0 and 0.03 or 0) end

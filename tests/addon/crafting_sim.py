@@ -62,7 +62,8 @@ lua.execute(MOCK)
 for name in ("Core.lua", "Disenchant.lua"):
     lua.execute(source(name))
 lua.execute(DATA)
-lua.execute(source("Crafting.lua"))
+for _part in ("Crafting.lua", "CraftingView.lua", "CraftingStock.lua", "CraftingTab.lua"):
+    lua.execute(source(_part))
 g = lua.globals()
 C = g.DufforthTweaksHelperCrafting
 market = "forever.normal.horde.us"
@@ -92,6 +93,7 @@ check("each material says where its price comes from",
 
 known = C.Known()
 options = C.Options()
+options.onlyKnown = True  # the tab's default is off since 4.38.1; this sim covers the filter itself
 
 
 def names(professions):
@@ -197,15 +199,16 @@ DufforthTweaksHelper.MarketName = function() return "forever.normal.horde.us" en
 DufforthTweaksHelper.CharacterKey = function() return "Testalt" end
 DufforthTweaksHelper.Professions = function() return { Blacksmithing = 189 } end
 DufforthTweaksHelperLocale = DufforthTweaksHelperLocale or { Prof = function(p) return p end }
+DufforthTweaksHelperCrafting.Options().showAll = true  -- this block covers the hover and summary text, not the achievable filter
 DufforthTweaksHelperCrafting.BuildPanel(PANEL, 450)
 DufforthTweaksHelperCrafting.Refresh()
 """)
 check("the summary line says why recipes are hidden", "1 hidden" in lua.eval("PANEL.count.text") and "Bind on Pickup" in lua.eval("PANEL.count.text"))
-lua.execute("LINES[1].scripts.OnEnter(LINES[1])")
+lua.execute("LINES[3].scripts.OnEnter(LINES[3])")
 check("hover: mail it to your enchanter", "mail to your enchanter" in lua.eval("table.concat(TIP, '|')"))
 lua.execute("DufforthTweaksHelperCrafts[2] = nil; DufforthTweaksHelperCrafting.Refresh()")
 check("empty list says why in plain words", "Bind on Pickup" in lua.eval("PANEL.empty.text") and "mail" in lua.eval("PANEL.empty.text"))
-lua.execute("TIP = {}; DufforthTweaksHelper.Professions = function() return { Blacksmithing = 189, Enchanting = 200 } end; DufforthTweaksHelperCrafting.Refresh(); LINES[1].scripts.OnEnter(LINES[1])")
+lua.execute("TIP = {}; DufforthTweaksHelper.Professions = function() return { Blacksmithing = 189, Enchanting = 200 } end; DufforthTweaksHelperCrafting.Refresh(); LINES[3].scripts.OnEnter(LINES[3])")
 check("hover: you disenchant it", "you disenchant it" in lua.eval("table.concat(TIP, '|')"))
 check("the shipped recipes mark Crusader's Chain Helm as Bind on Pickup", "[250502]=true" in source("Crafts.lua"))
 
