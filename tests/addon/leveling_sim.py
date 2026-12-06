@@ -1215,5 +1215,79 @@ ui_lua.execute("DufforthTweaksHelperDB.leveling.bracketPick = 1; DufforthTweaksH
 check("bracket: the next bracket can be picked", ui_lua.eval("PARENT.bracketButton.text") == "75-150" and ui_lua.eval("PARENT.replan.text") == "Build bracket plan")
 ui_lua.execute("DufforthTweaksHelperDB.leveling.bracketPick = nil; DufforthTweaksHelperLeveling.Refresh()")
 
+# Shopping list with what you hold (user, 2026-12-06: "the shoping list doesnt have what i already bought or how many more
+# items i need if i already have some in my bag").
+ui_lua.execute("""
+SKILLS = { { "Tailoring", false, false, 40, 0, 0, 75 } }
+AH = false
+local db = DufforthTweaksHelperDB.leveling
+db.locks, db.history, db.brackets, db.mail, db.view, db.showEarlier, db.bracketPick = nil, nil, nil, nil, "plan", false, nil
+DufforthTweaksHelperCrafting.Known().skip = nil
+HAVE, BANK, MAILBOX = {}, {}, {}
+GetItemCount = function(id, bank) return (HAVE[id] or 0) + (bank and (BANK[id] or 0) or 0) end
+GetInboxNumItems = function() return 1 end
+GetInboxItem = function(i, j) local k = 0 for id, n in pairs(MAILBOX) do k = k + 1; if k == j then return "n", id, "t", n end end return nil end
+DufforthTweaksHelperLeveling.Refresh()
+LV = DufforthTweaksHelperLeveling._
+function COST() return (select(2, DufforthTweaksHelperLeveling.ShoppingNeeds(DufforthTweaksHelperLeveling.Current().plan))) end
+function ALLDONE() return (select(3, DufforthTweaksHelperLeveling.ShoppingNeeds(DufforthTweaksHelperLeveling.Current().plan))) end
+function NEEDROWS() return (DufforthTweaksHelperLeveling.ShoppingNeeds(DufforthTweaksHelperLeveling.Current().plan)) end
+function NEEDS() return DufforthTweaksHelperLeveling.ShoppingNeeds(DufforthTweaksHelperLeveling.Current().plan) end
+function NEED(id) for _, t in ipairs((NEEDS())) do if t.id == id then return t end end end
+FIRST = (NEEDS())[1]
+function BUYLINE(id) for _, f in ipairs(ROWS()) do if f.row.buy and f.row.buy.id == id then return f end end end
+""")
+need0 = ui_lua.eval("FIRST.count")
+check("list: nothing in the bags: all missing, the cost is the whole amount", ui_lua.eval("FIRST.missing") == need0 and ui_lua.eval("FIRST.have") == 0 and ui_lua.eval("FIRST.cost") == ui_lua.eval("FIRST.each * FIRST.count"))
+ui_lua.execute("HAVE[FIRST.id] = math.floor(FIRST.count / 2); DufforthTweaksHelperLeveling.Refresh()")
+have_half = need0 // 2
+check("list: partial have shows have/need and how many are missing", ui_lua.eval("NEED(FIRST.id).have") == have_half and ui_lua.eval("NEED(FIRST.id).missing") == need0 - have_half,
+      (ui_lua.eval("NEED(FIRST.id).have"), ui_lua.eval("NEED(FIRST.id).missing")))
+check("list: the cost counts only what is missing", ui_lua.eval("NEED(FIRST.id).cost") == ui_lua.eval("NEED(FIRST.id).each") * (need0 - have_half))
+ui_lua.execute("PARENT.shopButton.scripts.OnClick(PARENT.shopButton)")
+buy_rows = [r for r in ui_lua.eval("ROWS()").values() if r.row.buy and r.row.buy.missing is not None]
+mine = [r for r in buy_rows if r.row.buy.id == ui_lua.eval("FIRST.id")][0]
+check("list: the line says have/need and what is missing", f"{have_half}/{need0}" in mine.name.text and f"need {need0 - have_half}" in mine.name.text, mine.name.text)
+check("list: the line's price is only for the missing part", mine.cost.text == ui_lua.eval("LV.Money(NEED(FIRST.id).cost)"), mine.cost.text)
+total_missing = ui_lua.eval("COST()")
+check("list: the summary counts only the missing quantity", ui_lua.eval("LV.Money(COST())") in ui_lua.eval("PARENT.summary.text"), ui_lua.eval("PARENT.summary.text"))
+check("list: that is less than the whole list costs", total_missing < sum(r.row.buy.each * r.row.buy.count for r in buy_rows), total_missing)
+tip = ui_lua.eval("HOVER(BUYLINE(FIRST.id))")
+check("list: hovering splits what you hold by place", "In your bags" in tip and "Still to get" in tip, tip[:200])
+# Bank and mail count too, with a hover split.
+ui_lua.execute("HAVE[FIRST.id] = 2; BANK[FIRST.id] = 3; MAILBOX[FIRST.id] = 4; EVENT('MAIL_INBOX_UPDATE')")
+held = ui_lua.eval("NEED(FIRST.id).held")
+check("list: bank and mail are counted with the bags", ui_lua.eval("NEED(FIRST.id).have") == 9 and held.bags == 2 and held.bank == 3 and held.mail == 4, (ui_lua.eval("NEED(FIRST.id).have"),))
+mine_row = [r for r in ui_lua.eval("ROWS()").values() if r.row.buy and r.row.buy.id == ui_lua.eval("FIRST.id")][0]
+tip = ui_lua.eval("HOVER(BUYLINE(FIRST.id))")
+check("list: the hover shows bags, bank and mailbox separately", all(w in tip for w in ("In your bags", "In your bank", "In your mailbox", "You have")), tip[:300])
+check("list: mail events save the mailbox per character", ui_lua.eval("DufforthTweaksHelperDB.leveling.mail[DufforthTweaksHelperCrafting.Key()][FIRST.id]") == 4)
+# A complete item turns green and goes to the bottom.
+ui_lua.execute("HAVE[FIRST.id] = 100000; BANK[FIRST.id] = 0; MAILBOX = {}; EVENT('MAIL_INBOX_UPDATE')")
+rows_after = [r for r in ui_lua.eval("ROWS()").values() if r.row.buy and r.row.buy.missing is not None]
+check("list: a complete item turns green", "|cff40c040" in rows_after[-1].name.text and rows_after[-1].row.buy.id == ui_lua.eval("FIRST.id"), rows_after[-1].name.text)
+check("list: and moves to the bottom with no price", rows_after[-1].cost.text == "" and all(not r.row.buy.done for r in rows_after[:-1]))
+# Everything had: the list says so.
+ui_lua.execute("for _, t in ipairs((NEEDS())) do HAVE[t.id] = 100000 end; DufforthTweaksHelperLeveling.Refresh()")
+check("list: everything held: it says so", "you have all the materials on the list" in ui_lua.eval("PARENT.summary.text") and ui_lua.eval("ALLDONE()") is True and ui_lua.eval("COST()") == 0)
+# Step rows agree with the list.
+ui_lua.execute("DufforthTweaksHelperDB.leveling.view = 'plan'; DufforthTweaksHelperLeveling.Refresh()")
+part_rows = [r.row for r in ui_lua.eval("ROWS()").values() if r.row.part and not r.row.nested and not r.row.made]
+check("list: the step's material rows use the same counts (bags + bank + mail)", all(p.have == p.need for p in part_rows) and len(part_rows) > 0)
+# Materials already spent by crafts are not asked for again (the frozen plan only counts the crafts left).
+ui_lua.execute("""
+HAVE, BANK, MAILBOX = {}, {}, {}
+DufforthTweaksHelperDB.leveling.view = "plan"
+DufforthTweaksHelperLeveling.Refresh()
+PARENT.replan.scripts.OnClick(PARENT.replan)
+""")
+n40 = {t.id: t.count for t in ui_lua.eval("NEEDROWS()").values()}
+ui_lua.execute("for _, t in ipairs((NEEDS())) do HAVE[t.id] = t.count end; SKILLS[1][4] = 46; DufforthTweaksHelperLeveling.Refresh()")
+n46 = {t.id: t.count for t in ui_lua.eval("NEEDROWS()").values()}
+check("spent: after crafting, the plan needs fewer of each material (the spent ones are not asked for again)", all(n46[i] <= n40[i] for i in n46) and any(n46[i] < n40[i] for i in n46), (n40, n46))
+ui_lua.execute("for _, t in ipairs((NEEDS())) do HAVE[t.id] = t.count end; DufforthTweaksHelperLeveling.Refresh()")
+check("spent: what is left in the bags covers what is left to craft", ui_lua.eval("COST()") == 0 and ui_lua.eval("ALLDONE()") is True)
+ui_lua.execute("GetItemCount = function() return 0 end; GetInboxNumItems = nil; GetInboxItem = nil")
+
 print(f"\n{len(fails)} failed" if fails else "\nall passed")
 sys.exit(1 if fails else 0)

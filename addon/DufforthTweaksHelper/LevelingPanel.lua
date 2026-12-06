@@ -66,6 +66,64 @@ function Lv.BagCount(id)
     return GetItemCount and GetItemCount(id) or 0
 end
 
+-- What this character holds of an item and where (user, 2026-12-06: "the shoping list doesnt have what i already bought or
+-- how many more items i need"): bags, bank (the game remembers the bank's last visit) and mail (the last mailbox opened).
+function Lv.Held(id)
+    local bags = Lv.BagCount(id)
+    local count = (C_Item and C_Item.GetItemCount) or GetItemCount
+    local withBank = count and tonumber(count(id, true)) or bags
+    local mail = ((Lv.DB().mail or {})[DufforthTweaksHelperCrafting.Key()] or {})[id] or 0
+    local bank = math.max(0, withBank - bags)
+    return { bags = bags, bank = bank, mail = mail, total = bags + bank + mail }
+end
+
+-- The mailbox's attachments, saved per character when it opens or changes.
+function Lv.SnapshotMail()
+    if not (GetInboxNumItems and GetInboxItem) then return end
+    local db = Lv.DB()
+    db.mail = db.mail or {}
+    local mail = {}
+    for i = 1, (GetInboxNumItems() or 0) do
+        for j = 1, 12 do
+            local ok, _, id, _, n = pcall(GetInboxItem, i, j)
+            if ok and type(id) == "number" then mail[id] = (mail[id] or 0) + (tonumber(n) or 1) end
+        end
+    end
+    db.mail[DufforthTweaksHelperCrafting.Key()] = mail
+end
+
+-- The shopping list with what you hold: need, have, missing and the cost of the missing part only. Complete items last.
+-- Returns the rows, the cost of what is missing, and whether everything is there.
+function Leveling.ShoppingNeeds(plan)
+    local out, cost = {}, 0
+    for _, t in ipairs(Leveling.ShoppingList(plan)) do
+        local held = Lv.Held(t.id)
+        local missing = math.max(0, t.count - held.total)
+        out[#out + 1] = { id = t.id, count = t.count, each = t.each, source = t.source, have = held.total, held = held,
+            missing = missing, cost = (t.each or 0) * missing, done = missing == 0 }
+        cost = cost + (t.each or 0) * missing
+    end
+    for i, t in ipairs(out) do t.order = i end
+    table.sort(out, function(a, b)
+        if a.done ~= b.done then return not a.done end
+        if a.cost ~= b.cost then return a.cost > b.cost end
+        return a.order < b.order
+    end)
+    local all = true
+    for _, t in ipairs(out) do if not t.done then all = false end end
+    return out, cost, all
+end
+
+-- Where the item is, split by place, for a hover.
+function Lv.HeldTooltip(id)
+    local h = Lv.Held(id)
+    GameTooltip:AddDoubleLine(L["In your bags"], tostring(h.bags), 0.8, 0.8, 0.8, 1, 1, 1)
+    if h.bank > 0 then GameTooltip:AddDoubleLine(L["In your bank"], tostring(h.bank), 0.8, 0.8, 0.8, 1, 1, 1) end
+    if h.mail > 0 then GameTooltip:AddDoubleLine(L["In your mailbox"], tostring(h.mail), 0.8, 0.8, 0.8, 1, 1, 1) end
+    if h.bank > 0 or h.mail > 0 then GameTooltip:AddDoubleLine(L["You have"], tostring(h.total), 1, 0.82, 0, 1, 1, 1) end
+    return h
+end
+
 local function PlaceText(place)
     local npc = place.npc
     local where = npc[4] ~= "" and npc[4] or "?"
@@ -124,7 +182,7 @@ function Lv.ShoppingRows(plan)
     for _, s in ipairs(plan.steps) do
         if s.learning > 0 then out[#out + 1] = { learn = s } end
     end
-    for _, t in ipairs(Leveling.ShoppingList(plan)) do out[#out + 1] = { buy = t } end
+    for _, t in ipairs((Leveling.ShoppingNeeds(plan))) do out[#out + 1] = { buy = t } end
     return out
 end
 
@@ -218,9 +276,13 @@ function Lv.ShowRowTooltip(line)
         if GameTooltip.SetHyperlink then GameTooltip:SetHyperlink("item:" .. t.id) end
         GameTooltip:AddLine(" ")
         GameTooltip:AddDoubleLine(L["Needed for this plan"], tostring(t.count), 0.45, 0.8, 1, 1, 1, 1)
+        if t.missing ~= nil then
+            Lv.HeldTooltip(t.id)
+            GameTooltip:AddDoubleLine(L["Still to get"], tostring(t.missing), t.done and 0.4 or 1, t.done and 1 or 0.5, 0.4, 1, 1, 1)
+        end
         GameTooltip:AddDoubleLine(L["Cheapest from"], SOURCE_WORDS[t.source] or "?", 0.8, 0.8, 0.8, 1, 1, 1)
         GameTooltip:AddDoubleLine(L["Each"], Lv.Money(t.each or 0), 0.8, 0.8, 0.8, 1, 1, 1)
-        GameTooltip:AddDoubleLine(L["All of them"], Lv.Money((t.each or 0) * t.count), 0.8, 0.8, 0.8, 1, 1, 1)
+        GameTooltip:AddDoubleLine(L["All of them"], Lv.Money((t.each or 0) * (t.missing or t.count)), 0.8, 0.8, 0.8, 1, 1, 1)
         GameTooltip:Show()
         return
     end
@@ -231,10 +293,10 @@ function Lv.ShowRowTooltip(line)
         GameTooltip:AddLine(" ")
         GameTooltip:AddLine(string.format(L["For %s, skill %d to %d"], s.recipe[Lv.NAME], s.from, s.to), 0.45, 0.8, 1, true)
         GameTooltip:AddDoubleLine(L["Needed"], string.format(L["%d (%d a craft x %d crafts)"], need, part.count, s.crafts), 0.8, 0.8, 0.8, 1, 1, 1)
-        GameTooltip:AddDoubleLine(L["In your bags"], tostring(Lv.BagCount(part.id)), 0.8, 0.8, 0.8, 1, 1, 1)
+        Lv.HeldTooltip(part.id)
         if row.have then GameTooltip:AddDoubleLine(L["Counted for this step"], string.format("%d/%d", row.have, row.need), 0.8, 0.8, 0.8, 1, 1, 1) end
-        if row.have and row.have < Lv.BagCount(part.id) then GameTooltip:AddLine(L["The rest goes to later steps."], 0.6, 0.6, 0.6) end
-        if row.have and row.have < row.need and Lv.BagCount(part.id) > row.have then GameTooltip:AddLine(L["Earlier steps use the rest of your bags."], 0.6, 0.6, 0.6) end
+        if row.have and row.have < Lv.Held(part.id).total then GameTooltip:AddLine(L["The rest goes to later steps."], 0.6, 0.6, 0.6) end
+        if row.have and row.have < row.need and Lv.Held(part.id).total > row.have then GameTooltip:AddLine(L["Earlier steps use the rest of what you hold."], 0.6, 0.6, 0.6) end
         GameTooltip:AddDoubleLine(L["Cheapest from"], SOURCE_WORDS[part.source] or "?", 0.8, 0.8, 0.8, 1, 1, 1)
         GameTooltip:AddDoubleLine(L["Each"], Lv.Money(part.each or 0), 0.8, 0.8, 0.8, 1, 1, 1)
         GameTooltip:AddDoubleLine(L["All of them"], Lv.Money((part.each or 0) * need), 0.8, 0.8, 0.8, 1, 1, 1)
@@ -518,10 +580,22 @@ function Lv.Draw()
         elseif row and row.buy then
             local t = row.buy
             line.icon:SetTexture(ItemIcon(t.id))
-            line.name:SetText(string.format(L["|cffffffff%dx|r %s"], t.count, ItemName(t.id)))
-            line.sub:SetText(string.format(L["%s, %s each"], SOURCE_WORDS[t.source] or "?", Lv.Money(t.each or 0)))
-            line.cost:SetText(Lv.Money((t.each or 0) * t.count))
-            line.detail:SetText("")
+            if t.missing == nil then -- a leftover: just the amount
+                line.name:SetText(string.format(L["|cffffffff%dx|r %s"], t.count, ItemName(t.id)))
+                line.sub:SetText(string.format(L["%s, %s each"], SOURCE_WORDS[t.source] or "?", Lv.Money(t.each or 0)))
+                line.cost:SetText(Lv.Money((t.each or 0) * t.count))
+                line.detail:SetText("")
+            elseif t.done then -- complete: green, and nothing to pay
+                line.name:SetText(string.format(L["|cff40c040%s %d/%d|r"], ItemName(t.id), t.have, t.count))
+                line.sub:SetText(L["|cff40c040You have all of it.|r"])
+                line.cost:SetText("")
+                line.detail:SetText(string.format("|cff40c040%d/%d|r", t.have, t.count))
+            else
+                line.name:SetText(string.format(L["|cffffffff%s|r %d/%d - need %d"], ItemName(t.id), t.have, t.count, t.missing))
+                line.sub:SetText(string.format(L["%s, %s each"], SOURCE_WORDS[t.source] or "?", Lv.Money(t.each or 0)))
+                line.cost:SetText(Lv.Money(t.cost))
+                line.detail:SetText(string.format("|cffffffff%d|r/%d", t.have, t.count))
+            end
         elseif row and row.learn then
             local s = row.learn
             line.icon:SetTexture(ItemIcon(s.recipe[Lv.RECIPE_ITEM] > 0 and s.recipe[Lv.RECIPE_ITEM] or s.recipe[Lv.PRODUCT]))

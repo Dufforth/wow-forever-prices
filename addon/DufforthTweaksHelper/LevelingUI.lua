@@ -226,7 +226,8 @@ local watcher = CreateFrame("Frame")
 for _, event in ipairs({ "TRADE_SKILL_SHOW", "CRAFT_SHOW", "SKILL_LINES_CHANGED", "GET_ITEM_INFO_RECEIVED",
     "TRADE_SKILL_CLOSE", "CRAFT_CLOSE", "MERCHANT_SHOW", "MERCHANT_CLOSED", "AUCTION_HOUSE_SHOW", "AUCTION_HOUSE_CLOSED",
     "TRAINER_SHOW", "TRAINER_CLOSED", "TRAINER_UPDATE", "COMMODITY_SEARCH_RESULTS_UPDATED", "ITEM_SEARCH_RESULTS_UPDATED",
-    "BAG_UPDATE_DELAYED", "UNIT_SPELLCAST_STOP", "UNIT_SPELLCAST_INTERRUPTED",
+    "BAG_UPDATE_DELAYED", "MAIL_SHOW", "MAIL_INBOX_UPDATE", "MAIL_CLOSED", "BANKFRAME_OPENED", "BANKFRAME_CLOSED",
+    "PLAYERBANKSLOTS_CHANGED", "UNIT_SPELLCAST_STOP", "UNIT_SPELLCAST_INTERRUPTED",
     "UNIT_SPELLCAST_SUCCEEDED", "UNIT_SPELLCAST_START", "UNIT_SPELLCAST_FAILED" }) do
     pcall(watcher.RegisterEvent, watcher, event)
 end
@@ -298,6 +299,12 @@ local function OnEvent(_, event, unit, ...)
         end
         pcall(save)
         if C_Timer then C_Timer.After(1, function() pcall(save) end) end -- the list can fill a moment later
+    end
+    if event == "MAIL_SHOW" or event == "MAIL_INBOX_UPDATE" or event == "BANKFRAME_OPENED" or event == "BANKFRAME_CLOSED"
+        or event == "PLAYERBANKSLOTS_CHANGED" or event == "MAIL_CLOSED" then
+        if event == "MAIL_SHOW" or event == "MAIL_INBOX_UPDATE" then pcall(Lv.SnapshotMail) end
+        RefreshSoon(0.5) -- the list counts bank and mail too; throttled like the bags
+        return
     end
     if event == "BAG_UPDATE_DELAYED" or event == "UNIT_SPELLCAST_STOP" or event == "UNIT_SPELLCAST_INTERRUPTED" then
         if (event ~= "BAG_UPDATE_DELAYED" and unit ~= "player") then return end

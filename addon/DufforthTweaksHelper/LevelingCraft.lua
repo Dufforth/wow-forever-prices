@@ -427,7 +427,11 @@ RefreshNow = function()
         Lv.Draw()
         return
     end
-    if #plan.steps > 0 then Lv.panel.total:SetText(L["Spend "] .. Lv.Money(plan.materials + plan.learning)) end
+    if #plan.steps > 0 then
+        local _, missingCost = Leveling.ShoppingNeeds(plan)
+        local spend = missingCost + plan.learning -- only what is still missing
+        Lv.panel.total:SetText(spend > 0 and (L["Spend "] .. Lv.Money(spend)) or L["|cff40c040Nothing to buy|r"])
+    end
     local top = {} -- at your cap: who gives the next rank (the two best places), then the plan past it
     if rank then
         for i = 1, math.max(1, math.min(2, #rank.places)) do top[#top + 1] = { rank = rank, trainer = rank.places[i] } end
@@ -437,10 +441,14 @@ RefreshNow = function()
     if options.view == Lv.VIEW_SHOP then
         Lv.rows = Lv.ShoppingRows(plan)
         for i = #top, 1, -1 do table.insert(Lv.rows, 1, top[i]) end
-        local buy = 0
-        for _, row in ipairs(Lv.rows) do if row.buy then buy = buy + (row.buy.each or 0) * row.buy.count end end
-        Lv.panel.summary:SetText(string.format(L["To %d: buy %s of materials%s"], plan.reached, Lv.Money(buy),
-            plan.learning > 0 and (L[", learn recipes for "] .. Lv.Money(plan.learning)) or ""))
+        local _, buy, everything = Leveling.ShoppingNeeds(plan)
+        if everything then
+            Lv.panel.summary:SetText(string.format(L["|cff40c040To %d: you have all the materials on the list.|r"], plan.reached)
+                .. (plan.learning > 0 and (L[", learn recipes for "] .. Lv.Money(plan.learning)) or ""))
+        else
+            Lv.panel.summary:SetText(string.format(L["To %d: buy %s of materials%s"], plan.reached, Lv.Money(buy),
+                plan.learning > 0 and (L[", learn recipes for "] .. Lv.Money(plan.learning)) or ""))
+        end
     else
         if not rank then Earlier() end -- at your cap the next rank comes first, the earlier steps last
         for _, row in ipairs(top) do Lv.rows[#Lv.rows + 1] = row end
@@ -454,7 +462,7 @@ RefreshNow = function()
             Lv.rows[#Lv.rows + 1] = { step = s, craft = button and CraftState(s) or nil, foldKey = stepKey, folded = folded }
             for _, part in ipairs(folded and {} or s.candidate.parts) do
                 local need = part.count * s.crafts
-                if left[part.id] == nil then left[part.id] = Lv.BagCount(part.id) end
+                if left[part.id] == nil then left[part.id] = Lv.Held(part.id).total end
                 local have = math.min(left[part.id], need)
                 left[part.id] = left[part.id] - have
                 local partRow = { part = part, partOf = s, have = have, need = need, made = s.made and s.made[part.id] or nil }
@@ -466,7 +474,7 @@ RefreshNow = function()
                 local open = (Lv.DB().openNested or {})[nestKey] and true or false
                 if subs then partRow.foldKey, partRow.nestFold, partRow.folded = nestKey, true, not open end
                 for _, sub in ipairs(open and subs or {}) do
-                    if left[sub.id] == nil then left[sub.id] = Lv.BagCount(sub.id) end
+                    if left[sub.id] == nil then left[sub.id] = Lv.Held(sub.id).total end
                     local subHave = math.min(left[sub.id], sub.need)
                     left[sub.id] = left[sub.id] - subHave
                     local each, source = DufforthTweaksHelperCrafting.MaterialCost(sub.id, prices)
