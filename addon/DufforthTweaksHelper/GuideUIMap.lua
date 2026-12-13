@@ -13,7 +13,11 @@ local function LogBook()
 end
 local function Stamp() return date and date("%m-%d %H:%M:%S") or nil end
 function UI.Log(kind, message) pcall(DufforthTweaksHelperGuide.LogAdd, LogBook(), kind, message, Stamp()) end
-function UI.LogChange(key, kind, message) pcall(DufforthTweaksHelperGuide.LogChange, LogBook(), key, kind, message, Stamp()) end
+function UI.LogChange(key, kind, message)
+    local book = LogBook()
+    if book.last and book.last[key] == message then return end -- nothing new: no time stamp to build (the arrow asks 20 times a second)
+    pcall(DufforthTweaksHelperGuide.LogChange, book, key, kind, message, Stamp())
+end
 function Gu.Plain(text) return (tostring(text or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T.-|t", "")) end
 UI.Plain = Gu.Plain
 
@@ -34,8 +38,9 @@ function UI.LogLogin()
     local version = (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata("DufforthTweaksHelper", L["Version"]))
         or (GetAddOnMetadata and GetAddOnMetadata("DufforthTweaksHelper", L["Version"])) or "?"
     local build = GetBuildInfo and select(2, GetBuildInfo()) or "?"
-    local _, race = UnitRace and UnitRace("player")
-    local _, class = UnitClass and UnitClass("player")
+    local race, class
+    if UnitRace then race = select(2, UnitRace("player")) end
+    if UnitClass then class = select(2, UnitClass("player")) end
     UI.Log("login", string.format(L["addon %s, game build %s, %s %s level %s, zone %s, route %s"], version, tostring(build), tostring(race),
         tostring(class), tostring(UnitLevel and UnitLevel("player")), tostring(GetRealZoneText and GetRealZoneText()), tostring(UI.RouteName())))
     UI.Log("settings", UI.SettingsLine())

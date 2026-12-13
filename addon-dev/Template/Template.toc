@@ -1,0 +1,11 @@
+## Interface: 16001
+## Title: Template (copy me, not shipped)
+## Notes: Smallest addon that follows references/addon-dev.md. Copy the folder, rename it, replace Status.lua.
+## Version: 1.0.0
+## SavedVariables: TemplateDB
+Locale.lua
+LocaleES.lua
+Api.lua
+Core.lua
+Window.lua
+Status.lua

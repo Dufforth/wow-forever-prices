@@ -241,21 +241,33 @@ function W.BuffLeft(name)
     return left
 end
 
+-- One buff read; every call and value is guarded (the game blocks or hides aura data in some situations).
+-- Returns the aura's name (nil when hidden), its end time (nil = never ends, false = hidden) and true; or false
+-- when the list has ended or cannot be read.
+local function EndTime(value)
+    if S.Plain(value) == nil and value ~= nil then return false end
+    return value
+end
+
+local function AuraAt(i)
+    if C_UnitAuras and C_UnitAuras.GetAuraDataByIndex then
+        local ok, aura = pcall(C_UnitAuras.GetAuraDataByIndex, "player", i, "HELPFUL")
+        if not ok or not aura then return false end
+        return S.Plain(aura.name), EndTime(aura.expirationTime), true
+    elseif UnitBuff then
+        local ok, buffName, _, _, _, _, expiration = pcall(UnitBuff, "player", i)
+        if not ok or not buffName then return false end
+        return S.Plain(buffName), EndTime(expiration), true
+    end
+    return false
+end
+
 function W.ReadBuff(name)
     for i = 1, 40 do
-        local auraName, expires
-        if C_UnitAuras and C_UnitAuras.GetAuraDataByIndex then
-            local aura = C_UnitAuras.GetAuraDataByIndex("player", i, "HELPFUL")
-            if not aura then return nil end
-            auraName, expires = aura.name, aura.expirationTime
-        elseif UnitBuff then
-            local buffName, _, _, _, _, expiration = UnitBuff("player", i)
-            if not buffName then return nil end
-            auraName, expires = buffName, expiration
-        else
-            return nil
-        end
+        local auraName, expires, found = AuraAt(i)
+        if not found then return nil end
         if auraName == name then
+            if expires == false then return nil end -- the end time is hidden: unknown, never a made-up number
             if not expires or expires == 0 then return math.huge end
             return math.max(0, expires - GetTime())
         end

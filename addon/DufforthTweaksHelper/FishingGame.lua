@@ -117,8 +117,17 @@ end
 
 -- Seconds left on the pole's lure, or nil.
 function F.LureLeft()
-    local has, ms = S.Call(GetWeaponEnchantInfo)
-    if has and ms then return ms / 1000 end
+    -- Forever: C_Item.GetWeaponEnchantInfo(slot) -> list of { hasEnchant, timeLeft in ms }; the pole is the main hand.
+    local get = C_Item and C_Item.GetWeaponEnchantInfo
+    local list = get and S.Call(get, (Enum and Enum.WeaponSlot and Enum.WeaponSlot.MainHand) or 0)
+    if type(list) ~= "table" or (issecretvalue and issecretvalue(list)) then return nil end
+    for _, e in pairs(list) do
+        if type(e) == "table" then
+            local has, ms = e.hasEnchant, e.timeLeft
+            if issecretvalue and (issecretvalue(has) or issecretvalue(ms)) then return nil end
+            if has and type(ms) == "number" then return ms / 1000 end
+        end
+    end
     return nil
 end
 
@@ -401,6 +410,8 @@ local function ModeOn()
         vol = { F.Num("volMaster"), F.Num("volSFX"), F.Num("volMusic"), F.Num("volAmbience") } }
     db.savedCVars = F.ApplyCVars(F.Wanted(opts, function(n) return S.Call(S.CVarGet, n) end), db.savedCVars or {}, S.CVarGet, S.CVarSet)
     S.modeOn = true
+    -- The one-second check (idle end, reminder) runs only while Fishing mode is on.
+    if not S.ticker and C_Timer and C_Timer.NewTicker then S.ticker = C_Timer.NewTicker(1, function() pcall(F.Tick) end) end
 end
 
 function S.ModeOff()
@@ -408,6 +419,7 @@ function S.ModeOff()
     if db.savedCVars then F.RestoreCVars(db.savedCVars, S.CVarGet, S.CVarSet) end
     db.savedCVars = nil
     S.modeOn = false
+    if S.ticker then S.ticker:Cancel(); S.ticker = nil end
 end
 F.ModeOff = S.ModeOff
 function F.ModeIsOn() return S.modeOn end

@@ -22,7 +22,7 @@ MOCK = r"""
 time = function() return 1000 end
 SlashCmdList = {}
 DEFAULT_CHAT_FRAME = { AddMessage = function() end }
-GetItemInfo = function() end
+C_Item = C_Item or {}; C_Item.GetItemInfo = function() end
 function CreateFrame() local f = {}; function f:RegisterEvent() end; function f:SetScript(k, fn) self[k] = fn end; return f end
 UnitName = function() return "Loggedin" end
 UnitClass = function() return "Mage", "MAGE" end
@@ -126,20 +126,27 @@ check("BoP helm crafted by the alt with Enchanting disenchants itself", helm.who
 lua.execute("DufforthTweaksHelperDB.crafting.chars['Player-1-000B'].professions.Enchanting = nil")
 r = plan()
 check("BoP and nobody who can disenchant it yourself: hidden and counted", "Plate Helm" not in names(r) and r.hidden == 1)
-check("BoE with no enchanter at all still listed, says it needs one", who(r).get("Silk Robe") == "mail" and r[1].de is None or any(r[i].de is None for i in range(1, len(r) + 1)))
+lua.execute("DufforthTweaksHelperDB.crafting.chars['Player-1-000C'].professions.Enchanting = nil")
+r = plan()
+check("BoE with no Enchanting alt at all still listed, mailed to nobody yet", who(r).get("Silk Robe") == "mail" and any(r[i].de is None for i in range(1, len(r) + 1)))
+lua.execute("DufforthTweaksHelperDB.crafting.chars['Player-1-000B'].professions.Enchanting = 300; DufforthTweaksHelperDB.crafting.chars['Player-1-000C'].professions.Enchanting = 40")
 lua.execute("DufforthTweaksHelperDB.crafting.chars['Player-1-000B'].professions.Enchanting = 300")
 
-# 3. Disenchant skill gate: the epic needs Enchanting 200; Smithy has 300, Dusty 40.
+# 3. Disenchant skill gate: Forever has no Classic brackets, so only a refusal the game gave blocks (user, 2026-12-09).
 r = plan()
 epic = [r[i] for i in range(1, len(r) + 1) if r[i].name == "Epic Robe"]
-check("epic robe goes to the alt whose skill reaches the requirement", epic and epic[0].de.name == "Smithy" and epic[0].need == 200)
-lua.execute("DufforthTweaksHelperDB.crafting.chars['Player-1-000B'].professions.Enchanting = 100")
+check("no refusal recorded: the epic robe goes to the best Enchanting alt", epic and epic[0].de.name == "Smithy")
+lua.execute("DufforthTweaksHelperDB.crafting.chars['Player-1-000B'].professions.Enchanting = 100; DufforthTweaksHelperDE.RecordRefusal({ level = 60 }, 100)")
 r = plan()
 epic = [r[i] for i in range(1, len(r) + 1) if r[i].name == "Epic Robe"]
 silk = [r[i] for i in range(1, len(r) + 1) if r[i].name == "Silk Robe"][0]
-check("skill 100 is too low for the epic: no disenchanter named", epic and epic[0].de is None)
-check("skill 100 is enough for the green robe (needs 25)", silk.de.name == "Smithy")
+check("the game refused level 60 at skill 100: no disenchanter named for the epic", epic and epic[0].de is None)
+check("a lower item level is still fine at skill 100", silk.de.name == "Smithy")
 lua.execute("DufforthTweaksHelperDB.crafting.chars['Player-1-000B'].professions.Enchanting = 300")
+r = plan()
+epic = [r[i] for i in range(1, len(r) + 1) if r[i].name == "Epic Robe"]
+check("skill 300 is above the refusal: the epic is fine again", epic and epic[0].de.name == "Smithy")
+lua.execute("DufforthTweaksHelperDB.deRefusals = {}")
 
 # 4. Filters.
 reset()
@@ -337,8 +344,10 @@ txt = lua.eval("DufforthTweaksHelperCrafting.RowText")(b3["Rare Mat Hat"])
 check("row text puts the coloured tag first, all ASCII", "Hard mats" in txt[1] and txt[1].index("Hard mats") < txt[1].index("Craft:") and all(ord(c) < 128 for c in txt[1] + txt[3]))
 check("no enchanter who can disenchant: red short tag", (lambda: tag(byname(plan(onlyKnown=False, showAll=True))["Vendor Cloak"], "noDE"))() is None)
 lua.execute("DufforthTweaksHelperDB.crafting.chars['Player-1-000B'].professions.Enchanting = nil; DufforthTweaksHelperDB.crafting.chars['Player-1-000C'].professions.Enchanting = nil")
+lua.execute("OLDMINE = MINE; MINE = {}")
 rn = byname(plan(onlyKnown=False))
 check("nobody can disenchant it yet: tag No enchanter, still listed", tag(rn["Silk Robe"], "noDE").text == "No enchanter" and rn["Silk Robe"].de is None)
+lua.execute("MINE = OLDMINE")
 lua.execute("DufforthTweaksHelperDB.crafting.chars['Player-1-000B'].professions.Enchanting = 300; DufforthTweaksHelperDB.crafting.chars['Player-1-000C'].professions.Enchanting = 40")
 reset()
 lua.execute("OPT.showAll = false")

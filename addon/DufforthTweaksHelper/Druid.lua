@@ -243,9 +243,16 @@ function D.Update()
     local known = W.KnownSpells()
     local numbers = D.FormNumbers(known)
     local group = D.InGroup()
-    local lines, dropped = D.Fit(known, numbers, { group = group })
+    -- The Balance spec (your choice or Auto) has its own macro (DruidBalance.lua); every other choice is the Feral one.
+    local lines, dropped, balance
+    local BAL = DufforthTweaksHelperDruidBalance
+    if BAL and BAL.Wanted() then
+        lines, dropped, balance = BAL.Fit(known, numbers, { values = BAL.Values(known) })
+    end
+    if not lines then lines, dropped = D.Fit(known, numbers, { group = group }); balance = nil end
     local body = table.concat(lines, "\n")
     state.known, state.numbers, state.lines, state.dropped, state.group = known, numbers, lines, dropped, group
+    state.spec, state.balance = balance and "balance" or "feral", balance
     DB().debug.forms = D.formsSeen
     if body == state.body then return false end -- unchanged: don't reset the sequences
     local ok, err = OB.SaveMacro(MACRO_NAME, body)
@@ -411,7 +418,12 @@ OB.Register("DRUID", {
     help = L["|cffffd100How to use it:|r 1. Click |cffffd100Put it on my cursor|r. 2. Drop it on your action bar. 3. Press only that key in fights. It never changes your form: shift on your stance bar and the button fights in that form. After every fight the addon rewrites it for the spells and forms you know."],
     preview = function()
         local lines = D.state.lines
-        return lines and (L["The macro. Bear: Maul every press, Enrage and Demoralizing Roar once a fight, Swipe in a group. Cat: Tiger's Fury once, then Rake, Claw x3 and the finisher. Caster: Faerie Fire and Moonfire once, then Wrath. Bash and heals go on their own keys; the icon flashes red when to press them:\n"] .. table.concat(lines, "\n")) or ""
+        if lines and D.state.spec == "balance" then
+            local BAL = DufforthTweaksHelperDruidBalance
+            return L["Written for your spec: Balance. The spec buttons in the Gear view change it (Auto follows your talents). Not tuned from fight logs yet: none were recorded as Balance."]
+                .. "\n" .. BAL.Describe(D.state.balance) .. "\n" .. table.concat(lines, "\n")
+        end
+        return lines and (L["Written for your spec: Feral. The spec buttons in the Gear view change it (Auto follows your talents).\n"] .. L["The macro. Bear: Maul every press, Enrage and Demoralizing Roar once a fight, Swipe in a group. Cat: Tiger's Fury once, then Rake, Claw x3 and the finisher. Caster: Faerie Fire and Moonfire once, then Wrath. Bash and heals go on their own keys; the icon flashes red when to press them:\n"] .. table.concat(lines, "\n")) or ""
     end,
 })
 
@@ -429,6 +441,14 @@ local function MacroId(body)
     return #macros
 end
 
+-- Talent points as "3/0/17" from the shared reader (Grind.ReadTalents), else the old text, else "?".
+function D.TalentText()
+    local G = DufforthTweaksHelperGrind
+    local ok, points = pcall(function() return G and G.ReadTalents and G.ReadTalents() end)
+    if ok and type(points) == "table" then return table.concat(points, "/") end
+    return W.TalentText()
+end
+
 function D.FightStart()
     if not DB().log or not D.IsDruid() then return end
     local body = D.state.body
@@ -440,8 +460,12 @@ function D.FightStart()
         group = facts.inGroup, form = facts.form, macro = body and MacroId(body) or 0,
         casts = {}, errors = {}, tries = {}, tried = {}, result = "won", manual = {},
     }
-    local ok, talents = pcall(W.TalentText)
+    local ok, talents = pcall(D.TalentText)
     fight.talents = ok and talents or "?"
+    local GS = DufforthTweaksHelperGearSpec
+    local okSpec, spec, how = pcall(function() return GS and GS.Current("DRUID") end)
+    fight.spec = okSpec and spec and spec.key or "none" -- the spec the macro was written for (balance, feral, tank, restoration)
+    fight.macroSpec = D.state.spec
     for _, try in ipairs(D.preTries) do
         if fight.start - try.at <= 6 then
             fight.tries[#fight.tries + 1] = string.format("%.1f %s %s", try.at - fight.start, try.kind, try.name)
@@ -513,7 +537,11 @@ events:SetScript("OnEvent", D.Guard("events", function(_, event, a, b, c, ...)
     if not D.IsDruid() then return end
     if event == "PLAYER_REGEN_DISABLED" then D.FightStart(); return end
     if event == "PLAYER_REGEN_ENABLED" then D.FightEnd(); D.combo = 0; D.SafeUpdate(); D.RefreshButtons(); return end
-    if event == "PLAYER_TARGET_CHANGED" then D.combo = 0; return end
+    if event == "PLAYER_TARGET_CHANGED" then
+        D.combo = 0
+        if DufforthTweaksHelperDruidBalance then DufforthTweaksHelperDruidBalance.TargetChanged() end
+        return
+    end
     if event == "PLAYER_DEAD" then if fight then fight.result = "died" end; return end
     if event == "UI_ERROR_MESSAGE" then
         local message = type(a) == "string" and a or b

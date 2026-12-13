@@ -275,9 +275,9 @@ class CheckTargetsTest(unittest.TestCase):
     def test_changed_files_pick_their_tests(self):
         sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
         from check import targets
-        self.assertEqual(targets(["addon/DufforthTweaksHelper/GuideUI.lua"]), ["guide_sim", "guide_box_sim", "rxp_sim", "rxp_parity_sim", "rxp_same_view_sim"])  # Guide* files also run the RestedXP step engine sim
+        self.assertEqual(targets(["addon/DufforthTweaksHelper/GuideUI.lua"]), ["layout_sim", "guide_sim", "guide_box_sim", "rxp_sim", "rxp_parity_sim", "rxp_same_view_sim", "guide_find_sim", "guide_find_ui_sim", "guide_find_layout_sim", "alloc_sim"])  # Guide* files also run the RestedXP step engine sim
         self.assertEqual(targets(["catalog/route_planner.py", "tests/addon/gear_sim.py"]), ["test_route_planner", "gear_sim"])
-        self.assertEqual(targets(["addon/DufforthTweaksHelper/Prices.lua"]), ["full_load_sim"], "unknown addon file: load everything")
+        self.assertEqual(targets(["addon/DufforthTweaksHelper/Prices.lua"]), ["layout_sim", "full_load_sim"], "unknown addon file: load everything")
         self.assertEqual(targets(["README.md"]), [])
 
     def test_paths_as_arguments_pick_only_their_tests(self):
@@ -285,9 +285,30 @@ class CheckTargetsTest(unittest.TestCase):
         (user, 2026-11-28: "minor changes are burning alot of tokens")."""
         sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
         from check import pick
-        self.assertEqual(pick(["addon/DufforthTweaksHelper/Money.lua"]), ["money_sim", "full_load_sim", "menu_sim"])
-        self.assertEqual(pick(["addon\\DufforthTweaksHelper\\Money.lua"]), ["money_sim", "full_load_sim", "menu_sim"], "Windows slashes")
+        self.assertEqual(pick(["addon/DufforthTweaksHelper/Money.lua"]), ["layout_sim", "money_sim", "full_load_sim", "menu_sim"])
+        self.assertEqual(pick(["addon\\DufforthTweaksHelper\\Money.lua"]), ["layout_sim", "money_sim", "full_load_sim", "menu_sim"], "Windows slashes")
         self.assertEqual(pick(["money"]), ["money_sim", "test_money_finder"], "words still match test names")
+
+    def test_gates_pick_the_edited_files_and_skip_without_the_tools_folder(self):
+        """lint and mock_check run on what was edited; without ~/wow-forever-dev they say so and pass."""
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+        import check
+        calls = []
+        with mock.patch.object(check, "_tool", lambda script, argv: calls.append((script, argv)) or (0, "")):
+            check.gates([], ["addon/DufforthTweaksHelper/Gear.lua", "README.md", "addon/DufforthTweaksHelper/Gone.lua"])
+            self.assertEqual([(s, [Path(a).name for a in argv if a.endswith(".lua")]) for s, argv in calls], [("lint.py", ["Gear.lua"])])
+            calls.clear()
+            check.gates([], ["tests/addon/template_sim.py", "addon-dev/Template/Core.lua"])
+            self.assertEqual([s for s, _ in calls], ["lint.py", "mock_check.py"])
+            self.assertIn("none", calls[0][1], "the template has no baseline: every problem is new")
+            calls.clear()
+            check.gates(["all"], None)
+            self.assertEqual([s for s, _ in calls], ["lint.py", "lint.py", "mock_check.py"])
+        with tempfile.TemporaryDirectory() as empty, mock.patch.dict("os.environ", {"WOWF_DEV": empty}):
+            for script in ("lint.py", "mock_check.py"):
+                code, text = check._tool(script, [str(ROOT / "addon-dev" / "Template" / "Core.lua")] if script == "lint.py" else [])
+                self.assertEqual(code, 0, text)
+                self.assertIn("skipped", text)
 
     def test_quiet_output_lists_only_failures(self):
         sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))

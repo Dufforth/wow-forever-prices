@@ -41,13 +41,13 @@ end
 
 -- Why an item shouldn't be disenchanted, and whether that's final.
 -- Returns nil (fine), or reason and hard (true: it can't be ticked at all); ClassifyWithCode adds a code for
--- the short verdict ("noskill", "ah", "vendor" or "skip").
+-- the short verdict ("noskill": no Enchanting at all, "lowskill": too low, "ah", "vendor" or "skip").
 -- item: { id, quality, level, bindType, sellPrice, bound, locked, inSet, ahPrice }
 local function ClassifyWithCode(item, o, skill, value, need)
-    if not need then return L["can't be disenchanted"], true, "skip" end
     if item.locked then return L["in use"], true, "skip" end
     if skill == false then return L["you don't have Enchanting"], true, "noskill" end
-    if skill and skill < need then return L["needs Enchanting "] .. need, true, "noskill" end
+    -- Only a refusal the game itself gave (Forever has no Classic skill brackets): refused at skill need - 1.
+    if need and type(skill) == "number" and skill < need then return L["the game refused this at skill "] .. (need - 1), true, "lowskill" end
     if o.keep[item.id] then return L["on your keep list"], nil, "skip" end
     if item.bound == nil then return L["can't tell if it's bound"], nil, "skip" end
     if item.bound then return "soulbound", nil, "skip" end
@@ -132,6 +132,7 @@ local function IsSelected(row)
 end
 
 -- Every item in your bags that can be disenchanted, in bag order, with its reason if any.
+local EnchantersFor -- defined with the verdict code below
 local function Rows()
     local o = Options()
     local market = DufforthTweaksHelper and DufforthTweaksHelper.MarketName and DufforthTweaksHelper.MarketName() or ""
@@ -146,8 +147,11 @@ local function Rows()
                 item.ahSells = DufforthTweaksHelperDE.SellsOften(item.id, market)
                 item.ahPrice = DufforthTweaksHelperDE.Price(item.id, market, DufforthTweaksHelperPrices)
                 item.value = DufforthTweaksHelperDE.ValueFor(item, market, DufforthTweaksHelperPrices)
-                local reason, hard, code = ClassifyWithCode(item, o, skill, item.value, DufforthTweaksHelperDE.SkillNeeded(item))
-                rows[#rows + 1] = { item = item, reason = reason, hard = hard, code = code, need = DufforthTweaksHelperDE.SkillNeeded(item) }
+                local need = DufforthTweaksHelperDE.SkillNeeded(item, skill)
+                local reason, hard, code = ClassifyWithCode(item, o, skill, item.value, need)
+                rows[#rows + 1] = { item = item, reason = reason, hard = hard, code = code, need = need,
+                    have = type(skill) == "number" and skill or nil,
+                    alts = (code == "noskill" or code == "lowskill") and EnchantersFor(need or 1) or nil }
             end
         end
     end
@@ -230,7 +234,8 @@ DufforthTweaksHelperAutoDE.Place = Place
 
 -- ---- Window ----
 local WIDTH = 360
-local HEIGHT = 56 + VISIBLE_ROWS * ROW_HEIGHT + 86
+local ROW_TOP = 72 -- under the Tick all row and its one-line note
+local HEIGHT = ROW_TOP + VISIBLE_ROWS * ROW_HEIGHT + 86
 local WHITE = "Interface\\Buttons\\WHITE8x8"
 local frame, castButton, rowFrames = nil, nil, {}
 local rows, offset = {}, 0
@@ -281,37 +286,81 @@ end
 -- The short verdict of a row, colour-coded so it never needs room: { word, colour code }.
 local VERDICT = {
     de = { L["DE"], "|cffa335ee" }, vendor = { L["Vendor"], "|cffcccccc" }, ah = { L["AH"], "|cff40ff40" },
-    noskill = { L["No enchanter"], "|cffff8000" }, skip = { L["Skip"], "|cff999999" },
+    skip = { L["Skip"], "|cff999999" },
 }
+
+-- Saved characters other than this one whose Enchanting reaches `need`, best skill first:
+-- { { name, hex (class colour), rank } }. Empty when the Crafting tab's list is not there.
+function EnchantersFor(need)
+    local C = DufforthTweaksHelperCrafting
+    local out = {}
+    if not (C and C.Characters and need) then return out end
+    local ok, chars = pcall(C.Characters)
+    if not ok then return out end
+    for _, c in ipairs(chars) do
+        local rank = c.professions and c.professions.Enchanting
+        if not c.me and type(rank) == "number" and rank >= need then
+            out[#out + 1] = { name = c.name, hex = C.ClassHex(c["class"]), rank = rank }
+        end
+    end
+    table.sort(out, function(a, b) if a.rank ~= b.rank then return a.rank > b.rank end return a.name < b.name end)
+    return out
+end
+
+local MAIL_NAME = 14 -- the name in the verdict is cut to this; the hover has it whole
+
+-- "Mail: <alt>" when another character can disenchant it, else the vendor, else skip.
 local function VerdictOf(row)
+    if row.reason and row.code == "lowskill" then
+        return { L["Refused"], "|cffff8000" } -- the game refused it at this skill; the hover has the rest
+    end
+    if row.reason and row.code == "noskill" then
+        local alt = row.alts and row.alts[1]
+        if alt then return { L["Mail: "] .. string.sub(alt.name, 1, MAIL_NAME), alt.hex } end
+        return (row.item.sellPrice or 0) > 0 and VERDICT.vendor or VERDICT.skip
+    end
     return VERDICT[row.reason and row.code or "de"] or VERDICT.skip
 end
 DufforthTweaksHelperAutoDE.VerdictOf = VerdictOf
 
--- Characters (from the Crafting tab's saved list) whose Enchanting reaches `need`: "name, name" in class colours, or nil.
-local function EnchantersFor(need)
-    local C = DufforthTweaksHelperCrafting
-    if not (C and C.Characters and need) then return nil end
-    local ok, chars = pcall(C.Characters)
-    if not ok then return nil end
-    local names = {}
-    for _, c in ipairs(chars) do
-        local rank = c.professions and c.professions.Enchanting
-        if not c.me and type(rank) == "number" and rank >= need then names[#names + 1] = C.ClassHex(c["class"]) .. c.name .. "|r" end
-    end
-    return #names > 0 and table.concat(names, ", ") or nil
-end
-
--- The sentence behind the verdict word, for the row's hover.
+-- The sentence behind the verdict word, for the row's hover: why it can't be ticked here and what to do.
 local function VerdictDetail(row)
-    if row.code == "noskill" then
-        local who = EnchantersFor(row.need)
-        local text = (row.reason or "") .. ". "
-        return text .. (who and (L["Your enchanter: "] .. who) or L["No saved character can disenchant it."])
+    if row.code ~= "noskill" and row.code ~= "lowskill" then return row.reason end
+    local names = {}
+    for _, a in ipairs(row.alts or {}) do names[#names + 1] = a.hex .. a.name .. "|r" end
+    local text = (row.reason or "") .. ". "
+    if row.code == "lowskill" then
+        text = text .. string.format(L["This character has Enchanting %d, so it is not ticked here."], row.have or 0) .. " "
+    else
+        text = text .. L["This character can't disenchant it, so it can't be ticked here."] .. " "
     end
-    return row.reason
+    if #names > 0 then return text .. L["Mail it to: "] .. table.concat(names, ", ") end
+    return text .. L["No saved character with Enchanting can take it: sell it to a vendor."]
 end
 DufforthTweaksHelperAutoDE.VerdictDetail = VerdictDetail
+
+-- One line on top when some items can't be ticked for want of Enchanting: how many, and who can do them.
+local function NoteText(list)
+    local n, names, seen, low = 0, {}, {}, nil
+    for _, row in ipairs(list) do
+        if row.reason and (row.code == "noskill" or row.code == "lowskill") then
+            n = n + 1
+            if row.code == "lowskill" then low = row.have end
+            for _, a in ipairs(row.alts or {}) do
+                if not seen[a.name] then seen[a.name] = true; names[#names + 1] = a.name end
+            end
+        end
+    end
+    if n == 0 then return "" end
+    local who = names[1] and string.sub(names[1], 1, MAIL_NAME * 2)
+    if low then -- Enchanting too low (user, 2026-12-09: "why it say i dont have enchanting")
+        if who then return string.format(L["%d refused by the game at your skill %d: mail them to %s"], n, low, who) end
+        return string.format(L["%d refused by the game at your skill %d: sell them, or level it up"], n, low)
+    end
+    if who then return string.format(L["%d need Enchanting this character lacks: mail them to %s"], n, who) end
+    return string.format(L["%d need Enchanting this character lacks: sell them, or use an enchanter"], n)
+end
+DufforthTweaksHelperAutoDE.NoteText = NoteText
 
 local function TextWidth(fs)
     local ok, w = pcall(function() return fs:GetUnboundedStringWidth() end)
@@ -344,6 +393,29 @@ local function DrawRows()
     frame.scrollDown:SetEnabled(offset + VISIBLE_ROWS < #rows)
 end
 
+-- Learning the real skill limit from the game (Forever has no Classic brackets): the item the button points at is
+-- remembered when it is clicked; if the game then answers "skill not high enough", that item level is saved against
+-- the skill this character had, and only such items are blocked from then on.
+local nextItem, lastTried
+local function IsSkillRefusal(message)
+    if type(message) ~= "string" then return false end
+    local game = SPELL_FAILED_LOW_CASTLEVEL
+    if game and string.find(message, game, 1, true) then return true end
+    local lower = string.lower(message)
+    return string.find(lower, "not high enough", 1, true) ~= nil or string.find(lower, "skill too low", 1, true) ~= nil
+end
+
+function DufforthTweaksHelperAutoDE.NoteTry(item, now) lastTried = item and { item = item, at = now or 0 } or nil end
+
+-- A game error text arrived: returns true when it was a skill refusal for the item just tried (and records it).
+function DufforthTweaksHelperAutoDE.OnError(message, now)
+    if not (lastTried and IsSkillRefusal(message)) or (now or 0) - lastTried.at > 10 then return false end
+    local DE = DufforthTweaksHelperDE
+    DE.RecordRefusal(lastTried.item, DE.EnchantingSkill())
+    lastTried = nil
+    return true
+end
+
 local function Refresh()
     if not frame or not frame:IsShown() then return end
     if InCombatLockdown and InCombatLockdown() then
@@ -360,6 +432,7 @@ local function Refresh()
     summary = Summary(rows, IsSelected, SecondsPerDE(), market, DufforthTweaksHelperPrices)
     local count = summary.count
     DrawRows()
+    frame.note:SetText("|cffff8000" .. NoteText(rows) .. "|r")
     if #rows == 0 then
         frame.status:SetText(L["Nothing in your bags can be disenchanted."])
     elseif count == 0 then
@@ -368,6 +441,7 @@ local function Refresh()
         frame.status:SetText(string.format(L["%d of %d ticked: about %s of materials, about %s. Hover for details."], count, #rows,
             DufforthTweaksHelperDE.Money(summary.value), Duration(summary.seconds)))
     end
+    nextItem = next and next.item or nil
     if next then
         castButton:SetAttribute("type", "spell")
         castButton:SetAttribute("spell", SpellName())
@@ -394,7 +468,7 @@ end
 local function BuildRow(index)
     local line = CreateFrame("Button", nil, frame)
     line:SetSize(WIDTH - 24, ROW_HEIGHT)
-    line:SetPoint("TOPLEFT", 12, -56 - (index - 1) * ROW_HEIGHT)
+    line:SetPoint("TOPLEFT", 12, -ROW_TOP - (index - 1) * ROW_HEIGHT)
     line:RegisterForClicks("RightButtonUp")
     line.hl = line:CreateTexture(nil, "HIGHLIGHT")
     line.hl:SetAllPoints(); line.hl:SetColorTexture(1, 1, 1, 0.06)
@@ -503,17 +577,21 @@ local function Build()
     for i = 1, VISIBLE_ROWS do rowFrames[i] = BuildRow(i) end
 
     frame.status = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    frame.status:SetPoint("BOTTOMLEFT", 14, 66); frame.status:SetWidth(WIDTH - 28); frame.status:SetJustifyH("LEFT")
+    frame.status:SetWidth(WIDTH - 28); frame.status:SetJustifyH("LEFT")
     if frame.status.SetWordWrap then frame.status:SetWordWrap(false) end
     -- Hovering the totals: time, and each material you can expect with its value.
+    frame.note = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    frame.note:SetPoint("TOPLEFT", 12, -52); frame.note:SetWidth(WIDTH - 24); frame.note:SetJustifyH("LEFT")
+    if frame.note.SetWordWrap then frame.note:SetWordWrap(false) end
     frame.statusHover = CreateFrame("Frame", nil, frame)
-    frame.statusHover:SetPoint("BOTTOMLEFT", 10, 60); frame.statusHover:SetSize(WIDTH - 20, 20)
+    frame.statusHover:SetAllPoints(frame.status)
     frame.statusHover:EnableMouse(true)
     frame.statusHover:SetScript("OnEnter", function(self) DufforthTweaksHelperAutoDE.ShowSummary(self) end)
     frame.statusHover:SetScript("OnLeave", function() GameTooltip:Hide() end)
     local note = frame:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     note:SetPoint("BOTTOMLEFT", 14, 40); note:SetWidth(WIDTH - 28); note:SetJustifyH("LEFT")
     note:SetText(L["The game allows one disenchant per click: press the button (or its key, under Key Bindings > AddOns) after each cast."])
+    frame.status:SetPoint("BOTTOMLEFT", note, "TOPLEFT", 0, 4)
 
     -- Secure, so the click can cast; flat like the rest. Both mouse down and up are registered
     -- so it works whatever "cast on key down" is set to on that PC.
@@ -522,14 +600,20 @@ local function Build()
     Skin(castButton)
     castButton:SetText(L["Disenchant next"])
     castButton:RegisterForClicks("AnyUp", "AnyDown")
+    if castButton.HookScript then
+        castButton:HookScript("PreClick", function() DufforthTweaksHelperAutoDE.NoteTry(nextItem, GetTime and GetTime() or 0) end)
+    end
 
     frame:SetScript("OnShow", Refresh)
     for _, event in ipairs({ "BAG_UPDATE_DELAYED", "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED", "UNIT_SPELLCAST_SUCCEEDED",
-        "UNIT_SPELLCAST_INTERRUPTED", "GET_ITEM_INFO_RECEIVED" }) do
+        "UNIT_SPELLCAST_INTERRUPTED", "GET_ITEM_INFO_RECEIVED", "UI_ERROR_MESSAGE" }) do
         pcall(frame.RegisterEvent, frame, event) -- an event this client lacks must not stop the rest
     end
     local pending = false
-    frame:SetScript("OnEvent", function(_, event, unit, _, spell)
+    frame:SetScript("OnEvent", function(_, event, unit, second, spell)
+        if event == "UI_ERROR_MESSAGE" then
+            if not DufforthTweaksHelperAutoDE.OnError(second, GetTime and GetTime() or 0) then return end
+        end
         if event == "PLAYER_REGEN_DISABLED" then frame:Hide(); return end -- the last moment the window may still be hidden
         if (event == "UNIT_SPELLCAST_SUCCEEDED" or event == "UNIT_SPELLCAST_INTERRUPTED") and unit ~= "player" then return end
         if event == "UNIT_SPELLCAST_SUCCEEDED" and spell == DISENCHANT then DufforthTweaksHelperAutoDE.LearnPace(GetTime and GetTime() or 0) end

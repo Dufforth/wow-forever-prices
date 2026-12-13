@@ -13,6 +13,7 @@ import re
 
 import lupa.lua51 as L
 import pandas as pd
+import sv_thaw
 
 CAST = re.compile(r"^(-?\d+(?:\.\d+)?) (.+?) s:(\d) f:(\d) m:(-?\d+) p:(.*)$")
 
@@ -25,7 +26,7 @@ def load(game):
     fights, casts = [], []
     for path in sorted(glob.glob(os.path.join(game, "WTF", "Account", "*", "SavedVariables", "DufforthTweaksHelper.lua"))):
         lua = L.LuaRuntime(unpack_returned_tuples=True)
-        lua.execute(open(path, encoding="utf-8", errors="replace").read())
+        sv_thaw.execute_saved(lua, path)
         db = lua.globals().DufforthTweaksHelperDB
         sh = db and db.shaman
         if sh is None:

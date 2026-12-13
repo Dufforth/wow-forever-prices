@@ -19,7 +19,7 @@ MOCK = r"""
 time = function() return 1000 end
 SlashCmdList = {}
 DEFAULT_CHAT_FRAME = { AddMessage = function() end }
-GetItemInfo = function() end
+C_Item = C_Item or {}; C_Item.GetItemInfo = function() end
 EVENTS = {}
 function CreateFrame()
   local f = {}
@@ -32,10 +32,19 @@ UnitName = function() return "Duff" end
 UnitFactionGroup = function() return "Horde" end
 -- The trade skill window, as the game shows it while open.
 TRADE = {}
-GetTradeSkillLine = function() return "Tailoring" end
-GetNumTradeSkills = function() return #TRADE end
-GetTradeSkillInfo = function(i) return TRADE[i][1], TRADE[i][2] end
-GetTradeSkillRecipeLink = function(i) return TRADE[i][3] end
+-- Forever's profession window API: the recipe ids of the open window, each recipe's info, the window's profession.
+C_TradeSkillUI = {
+  GetAllRecipeIDs = function()
+    local out = {}
+    for _, t in ipairs(TRADE) do
+      local id = t[2] ~= "header" and tonumber(string.match(t[3] or "", "enchant:(%d+)"))
+      if id then out[#out + 1] = id end
+    end
+    return out
+  end,
+  GetRecipeInfo = function() return { learned = true } end,
+  GetBaseProfessionInfo = function() return { professionName = "Tailoring" } end,
+}
 """
 
 # Two gear recipes and their materials:
@@ -172,7 +181,10 @@ check("blacksmith without Enchanting: no BoP row, BoE goes to the enchanter, one
       view({"Blacksmithing": 189}) == ({"Open Shield": "mail"}, 1))
 check("same blacksmith with Enchanting disenchants both",
       view({"Blacksmithing": 189, "Enchanting": 200}) == ({"Bound Helm": "self", "Open Shield": "self"}, 0))
-check("Enchanting too low for the item: BoP hidden, BoE mailed",
+check("Enchanting 1, no refusal recorded: the game may let it (Forever has no Classic brackets)",
+      view({"Blacksmithing": 189, "Enchanting": 1}) == ({"Bound Helm": "self", "Open Shield": "self"}, 0))
+g.DufforthTweaksHelperDE.RecordRefusal(lua.table_from({"level": 30}), 1)
+check("the game refused this level at skill 1: BoP hidden, BoE mailed",
       view({"Blacksmithing": 189, "Enchanting": 1}) == ({"Open Shield": "mail"}, 1))
 
 # What the user sees on the tab: the summary or empty line says why, the hover says who disenchants.

@@ -50,7 +50,24 @@ asked = set(re.findall(r'L\["((?:[^"\\\n]|\\.)*)"\]', code))
 DYNAMIC = {"Disenchant", "Professions", "Zone", "Grind", "Fishing", "Mining", "Class"}  # tab names: L[name] in Menu.lua
 stale = [k for k in es if k not in asked and k not in DYNAMIC]
 check("every Spanish text is used by the addon", not stale, stale[:5])
-check("most of the addon's texts have Spanish", len(es) >= 650 and len([k for k in asked if k in es]) / max(1, len(asked)) > 0.85, (len(es), len(asked)))
+# Every text has Spanish (was 85%: 121 uses had none and nothing noticed; lint 2026-12-11). Entries written as ES[k] = ES[k] or ...
+# count too. Texts that stay English on purpose (code names, paths, log lines) are listed here: each must have an entry.
+ENGLISH_ON_PURPOSE = {
+    ":0|t |cff888888", "<hidden or nil>", "Button-", "Disabled", "Durotar", "Mulgore", "GetCombatSessionFromType",
+    "GetCombatSessionSourceFromType", "MerchantItem", "QuestieDB", "ZoneDB", "Version", "[nocombat] Charge", "] Intercept",
+    "] Shield Block", "Shatter Curse", "Tree ", "|cff66ccffDufforth Tweaks Helper:|r ",
+    "addon %s, game build %s, %s %s level %s, zone %s, route %s", "canvas visible=%s size=%sx%s strata=%s", "check failed: ",
+    "damage meter", "dual wield", "fight log", "hidden: no target", "hidden: no world position (you: map %s %s; target: map %s %s)",
+    "layer visible=%s shown=%s size=%sx%s scale=%s level=%s alpha=%s", "log tick", "macro events", "map %s: %s steps, %s pins; ",
+    "no pin layer", 'pin1 \\"%s\\" visible=%s shown=%s center=%s,%s size=%sx%s scale=%s strata=%s', "shown: go ", "shown: pointing",
+    "shown: you are here", "%d %s quest %s at %s %s, %s (route %s)",
+}
+has_es = set(re.findall(r'^ES\["((?:[^"\\]|\\.)*)"\]\s*=', source("LocaleES.lua"), re.M))
+missing = sorted(k for k in asked if k not in has_es)
+check("every text the addon asks for has a Spanish entry", not missing, (len(missing), missing[:3]))
+check("coverage is 100%", len([k for k in asked if k in has_es]) / max(1, len(asked)) == 1.0, (len(has_es), len(asked)))
+untranslated = sorted(k for k in ENGLISH_ON_PURPOSE if k not in has_es)
+check("every English-on-purpose text is written in LocaleES.lua", not untranslated, untranslated[:3])
 
 
 def specs(s):

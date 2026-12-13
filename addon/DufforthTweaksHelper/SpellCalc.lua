@@ -44,6 +44,62 @@ local function TakePeriodic(text)
     return nil, nil, nil, text
 end
 
+-- ---- Weapon abilities: the hit is your weapon's average hit (UnitDamage / UnitRangedDamage, which already hold
+-- attack power for the weapon's speed) times the % plus the flat bonus. One row per tooltip phrasing, first match
+-- wins; each has a test in tests/addon/spell_values_sim.py. No Forever tooltip file exists offline, so the
+-- phrasings are the ones these abilities use on the Classic-era ruleset; the addon saves the real text it reads
+-- (DufforthTweaksHelperDB.spellValues.tooltips) so they can be checked.
+-- { pattern, captures = "pct+range" | "pct+flat" | "pct" | "flat" (the % may have decimals), ranged = true when the phrase itself says ranged }
+C.WEAPON_PATTERNS = {
+    { "(%d+%.?%d*)%% weapon damage plus an additional (%d+) to (%d+)", "pct+range" }, -- Holy Strike (Forever, saved text)
+    { "(%d+%.?%d*)%% weapon damage plus (%d+)", "pct+flat" },             -- Backstab, Ambush
+    { "(%d+%.?%d*)%% of [%a ]-weapon damage plus (%d+)", "pct+flat" },
+    { "(%d+%.?%d*)%% damage plus (%d+)", "pct+flat" },                    -- Shred, Ravage
+    { "(%d+%.?%d*)%% of [%a ]-weapon damage", "pct" },
+    { "(%d+%.?%d*)%% [%a ]-weapon damage", "pct" },                       -- Crusader Strike-style "110% weapon damage"
+    { "ranged weapon damage plus (%d+)", "flat", true },            -- shots
+    { "weapon damage plus (%d+)", "flat" },                         -- Mortal Strike, Overpower, Slam, Cleave, Holy Strike
+    { "(%d+) [%a ]-damage in addition to [%a ]-weapon damage", "flat" }, -- Sinister Strike
+    { "[Ii]ncreases [%a' ]-ranged damage by (%d+)", "flat", true },  -- Aimed Shot
+    { "[Ii]ncreases [%a' ]-melee damage by (%d+)", "flat" },         -- Heroic Strike, Raptor Strike
+    { "[Ii]ncreases [%a' ]-next attack by (%d+)", "flat" },          -- Maul
+    { "weapon damage", "none" },                                    -- Whirlwind, Stormstrike: weapon only
+}
+
+-- Abilities that hit with the weapon even when their tooltip matches none of the rows above (unverified by name).
+C.WEAPON_ABILITIES = {
+    ["Holy Strike"] = "melee", ["Crusader Strike"] = "melee", ["Heroic Strike"] = "melee", ["Raptor Strike"] = "melee",
+    ["Sinister Strike"] = "melee", ["Mortal Strike"] = "melee", ["Overpower"] = "melee", ["Cleave"] = "melee",
+    ["Slam"] = "melee", ["Whirlwind"] = "melee", ["Backstab"] = "melee", ["Ambush"] = "melee", ["Maul"] = "melee",
+    ["Claw"] = "melee", ["Shred"] = "melee", ["Ravage"] = "melee", ["Stormstrike"] = "melee",
+    ["Auto Shot"] = "ranged", ["Aimed Shot"] = "ranged", ["Multi-Shot"] = "ranged",
+}
+
+-- Fills info.weapon / weaponPct / min / max / bonusSchool / bonusSpellPower from the first matching row.
+function C.ParseWeapon(rest, name, info)
+    local lower = rest:lower()
+    for _, row in ipairs(C.WEAPON_PATTERNS) do
+        local a, b, c = rest:match(row[1])
+        if a or (row[2] == "none" and lower:find(row[1], 1, true)) then
+            local pct, flat = 100, 0
+            local high
+            if row[2] == "pct+range" then pct, flat, high = Num(a), Num(b), Num(c)
+            elseif row[2] == "pct+flat" then pct, flat = Num(a), Num(b)
+            elseif row[2] == "pct" then pct = Num(a)
+            elseif row[2] == "flat" then flat = Num(a) end
+            local ranged = row[3] or lower:find("ranged") or (name and C.WEAPON_ABILITIES[name] == "ranged")
+            info.weapon, info.weaponPct, info.min, info.max = ranged and "ranged" or "melee", pct, flat, high or flat
+            local word = rest:match("as (%a+) damage") or rest:match("plus %d+ (%a+) damage") or rest:match("%d+ additional (%a+) damage")
+            info.bonusSchool = School(word) ~= "Physical" and School(word) or nil
+            info.school = "Physical"
+            break
+        end
+    end
+    -- A holy (or other school) bonus that scales with spell power: added with the generic instant coefficient.
+    if info.weapon and (lower:find("spell power") or lower:find("spell damage")) then info.bonusSpellPower = true end
+    return info.weapon ~= nil
+end
+
 -- Reads one rank's tooltip description. Returns nil when the text has no number to show (buffs, utility).
 -- info = { kind = "damage"|"heal", min, max, dot, duration, school, weapon = "melee"|"ranged"|nil, weaponPct,
 --          apPct, aoe, slow }
@@ -59,17 +115,7 @@ function C.ParseDescription(text, name)
     local rest
     info.dot, info.duration, info.school, rest = TakePeriodic(text)
 
-    -- Weapon strikes.
-    local flat = rest:match("weapon damage plus (%d+)") or rest:match("(%d+) damage in addition to [%a ]-weapon damage")
-        or rest:match("[Ii]ncreases melee damage by (%d+)") or rest:match("(%d+) additional damage")
-    local pct = rest:match("(%d+)%% weapon damage") or rest:match("(%d+)%% of weapon damage")
-    if flat or pct or lower:find("weapon damage") then
-        info.weapon = (lower:find("ranged") or (name and name:find("Shot"))) and "ranged" or "melee"
-        info.min = Num(flat) or 0
-        info.max = info.min
-        info.weaponPct = Num(pct) or 100
-        info.school = info.school or "Physical"
-    end
+    C.ParseWeapon(rest, name, info)
     if not info.weapon then
         local lo, hi, word = rest:match("(%d+) to (%d+) ?(%a*) damage")
         if not lo then lo, hi = rest:match("for (%d+) to (%d+)") end
@@ -89,6 +135,17 @@ function C.ParseDescription(text, name)
     end
     local ap = rest:match("(%d+)%% of your [%a ]-attack power")
     if ap then info.apPct = Num(ap); info.min = info.min or 0; info.max = info.max or 0 end
+    -- A known weapon ability whose tooltip matched no weapon phrase (e.g. "causes 4 additional Holy damage", or
+    -- Auto Shot with no number): the number found is the bonus on top of the weapon hit (user, 2026-12-08: "my holy
+    -- strike said only do 4 damage where is the weapon dmg?"). Marked byName: the phrase is unverified.
+    local known = name and C.WEAPON_ABILITIES[name]
+    if known and not info.weapon and not info.dot then
+        info.weapon, info.weaponPct, info.byName = known, 100, true
+        info.bonusSchool = info.school ~= "Physical" and info.school or nil
+        info.school = "Physical"
+        info.min = info.min or 0
+        info.max = info.max or info.min
+    end
     if not info.min and not info.dot then return nil end
     info.kind = heal and "heal" or "damage"
     if info.kind == "damage" and not info.school then
@@ -133,11 +190,17 @@ function C.Compute(info, m)
     local cd, cdot = C.Coefficients(info, m.castTime, m.spellLevel)
     local power = m.power or 0
     local hit = ((info.min or 0) + (info.max or info.min or 0)) / 2
+    local weaponPart, bonusPart = nil, hit
     if info.weapon then
-        hit = (m.weaponAvg or 0) * (info.weaponPct or 100) / 100 + hit
+        weaponPart = (m.weaponAvg or 0) * (info.weaponPct or 100) / 100
+        if info.bonusSpellPower then -- generic instant coefficient, unverified
+            cd = C.GCD / 3.5
+            bonusPart = bonusPart + (m.bonusPower or 0) * cd
+        end
+        hit = weaponPart + bonusPart
     end
     if info.apPct then hit = hit + (m.ap or 0) * info.apPct / 100 end
-    hit = hit + power * cd
+    if not info.weapon then hit = hit + power * cd end
     local dot = info.dot and (info.dot + power * cdot) or 0
     local mult = 1 + (m.pct or 0) / 100
     hit, dot = hit * mult, dot * mult
@@ -152,6 +215,8 @@ function C.Compute(info, m)
         kind = info.kind, hit = hit, dot = dot, avg = avg, critMult = critMult, crit = crit,
         coefDirect = cd, coefDot = cdot, cost = cost, castTime = m.castTime or 0,
         perMana = cost > 0 and avg / cost or nil, perSecond = avg / cast,
+        weaponPart = weaponPart and weaponPart * mult, bonusPart = info.weapon and bonusPart * mult or nil,
+        weaponUnknown = info.weapon and (m.weaponAvg or 0) <= 0 or nil,
     }
 end
 

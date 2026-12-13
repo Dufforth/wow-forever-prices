@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: Dufforth Tweaks Helper
 ## Notes: Disenchanting, crafting and leveling help. Says in item tooltips whether to disenchant, sell on the auction house or sell to a vendor, disenchants BoE gear one click at a time, recommends gear worth crafting to disenchant, plans the cheapest way to level a profession, keeps a one-button warrior macro up to date, recommends consumables and gear upgrades for your class, and says what's worth doing in your zone.
-## Version: 4.38.2
+## Version: 4.39.0
 ## X-License: Leveling route data CC BY-NC-SA 4.0 (Forever quest places from RestedXP Guides)
 ## X-Credits: RestedXP Guides (Forever quest places), CMaNGOS Classic database
 ## IconTexture: Interface\AddOns\DufforthTweaksHelper\Media\GuideIcon
@@ -10,6 +10,7 @@
 Locale.lua
 LocaleES.lua
 Core.lua
+FightStore.lua
 Settings.lua
 Prices.lua
 Crafts.lua
@@ -34,8 +35,13 @@ WarriorNext.lua
 WarriorHint.lua
 WarriorLog.lua
 Druid.lua
+DruidBalance.lua
 Paladin.lua
 Shaman.lua
+ClassButton.lua
+Rogue.lua
+Priest.lua
+Warlock.lua
 Hunter.lua
 PetData.lua
 Pets.lua
@@ -60,10 +66,14 @@ FishingGame.lua
 FishingCatch.lua
 FishingPanel.lua
 GearData.lua
+GearSpec.lua
 Gear.lua
 GuideData.lua
 Rested.lua
 Cooldowns.lua
+WorldBuffs.lua
+AltsData.lua
+AltsTable.lua
 Auctions.lua
 Guide.lua
 GuideSteps.lua
@@ -71,6 +81,7 @@ GuideExtras.lua
 GuideRx.lua
 GuideRxPoints.lua
 GuideRxText.lua
+GuideFind.lua
 GuideUI.lua
 GuideUIMap.lua
 GuideUIData.lua
@@ -79,6 +90,7 @@ GuideUIList.lua
 GuideUIMenu.lua
 GuideUIArrow.lua
 GuideRxUI.lua
+GuideFindUI.lua
 LevelLog.lua
 QuestAuto.lua
 GameplayLog.lua
@@ -93,6 +105,7 @@ SpellCalcLive.lua
 ActionBarValues.lua
 SpellAdvisor.lua
 SpellAdvisorUI.lua
+HealthHint.lua
 SpellValuesSettings.lua
 MenuKit.lua
 MenuDisenchant.lua

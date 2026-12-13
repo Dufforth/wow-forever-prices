@@ -72,10 +72,10 @@ check("level 8: Lay on Hands is not in the button (own key)", "Lay on Hands" not
 check("level 8: fits 255 characters", len(body) <= 255, len(body))
 check("level 8: the first line targets the nearest enemy when you have none", body.startswith("/targetenemy [noharm][dead]\n"), body[:40])
 body = setup(LV20)
-LOOP = "/castsequence reset=combat Seal of Command,Holy Strike,Holy Strike,Holy Strike,Holy Strike"
+LOOP = "/castsequence reset=combat Seal of Command,Holy Strike,Holy Strike,Holy Strike"
 check("level 20: Seal of Command is the default (it is what the logs show you cast)", "Seal of Command," in body and "Seal of Righteousness" not in body, body)
 check("level 20: Exorcism and Lay on Hands are not in the button", not any(x in body for x in ("Exorcism", "Lay on Hands")), body)
-check("level 20, no Seal up: Judgement, then Seal + four Holy Strikes + Seal again", "/cast Judgement\n" + LOOP in body, body)
+check("level 20, no Seal up: Judgement, then Seal + three Holy Strikes + Seal again", "/cast Judgement\n" + LOOP in body, body)
 check("level 20: Consecration on Alt", "[mod:alt]Consecration" in body or "[mod:alt] Consecration" in body, body)
 check("level 20: fits 255 characters", len(body) <= 255, len(body))
 check("level 20: Flash of Light or Holy Light on Ctrl, on yourself", re.search(r"\[mod:ctrl,target=player\]\s?(Flash of Light|Holy Light)", body) is not None, body)
@@ -93,9 +93,9 @@ body = setup(LV20, seal_cast_ago=None)
 check("Seal never cast: the Seal is the first step", "reset=combat Seal of Command,Holy Strike" in body, body)
 body = setup(LV20, seal_cast_ago=10)
 check("Seal cast 10 s ago: no Seal line, Judgement stays", "reset=combat Seal of Command" not in body and "/cast Judgement" in body, body)
-check("Seal cast 10 s ago: three Holy Strikes, then the Seal again", "reset=combat Holy Strike,Holy Strike,Holy Strike,Seal of Command,Holy Strike" in body, body)
+check("Seal cast 10 s ago: three Holy Strikes, then the Seal again", "reset=combat Holy Strike,Holy Strike,Holy Strike,Seal of Command" in body, body)
 body = setup(LV20, seal_cast_ago=27)
-check("Seal cast 27 s ago: one Holy Strike, then the Seal", "reset=combat Holy Strike,Seal of Command," in body, body)
+check("Seal cast 27 s ago: nearly spent, the Seal first", "reset=combat Seal of Command," in body, body)
 body = setup(LV20, seal_cast_ago=29)
 check("Seal cast 29 s ago: about to fade, the Seal first again", "reset=combat Seal of Command," in body, body)
 
@@ -120,7 +120,7 @@ frames = [f for f in g.FRAMES.values() if f.events and f.events["UNIT_SPELLCAST_
 handler = frames[-1].scripts["OnEvent"] if frames else None
 check("the addon listens to spell casts", handler is not None)
 g.NAMES_BY_ID = lua.table_from({20424: "Seal of Command", 1: "Judgement"})
-lua.execute("SPELLNAME = { [20424] = 'Seal of Command', [20271] = 'Judgement' }; GetSpellInfo = function(i) return SPELLNAME[i] end")
+lua.execute("SPELLNAME = { [20424] = 'Seal of Command', [20271] = 'Judgement' }; C_Spell = C_Spell or {}; C_Spell.GetSpellName = function(i) return SPELLNAME[i] end")
 P.sealAt = None
 g.NOW = 2000
 handler(frames[-1], "UNIT_SPELLCAST_SUCCEEDED", "player", "x", 20424)
@@ -207,12 +207,30 @@ g.ENDS = None
 lua.execute("C_UnitAuras = nil")
 setup(LV8)
 
+setup(LV20, seal_cast_ago=10)
+lua.execute('WARNED = 0; PlaySound = function() WARNED = WARNED + 1 end; UnitAffectingCombat = function() return true end')
+check("warning: nothing with 20 s left", P.SealState() is False and P.SealWarn() is False and g.WARNED == 0, g.WARNED)
+P.sealAt = g.NOW - 27.5
+check("warning: 2.5 s left says fading, one sound", P.SealState() == "fading" and P.SealWarn() is True and P.SealWarn() is False and g.WARNED == 1, g.WARNED)
+f20 = lua.table_from({"known": P.state.known, "stance": 0, "inCombat": True})
+pr = P.OwnKeyPrompt(f20, lambda n: True, False, 90, 1, "fading")
+check("warning: the icon asks for the Seal", pr[0] == "Seal of Command" and "fading" in pr[1], pr)
+g.NOW = g.NOW + 12  # the same Seal, now past its end
+check("warning: gone counts as down, no second sound for the same Seal", P.SealState() is True and P.SealWarn() is False, g.WARNED)
+P.sealAt = None
+check("warning: no Seal at all in a fight warns", P.SealWarn() is True and g.WARNED == 2, g.WARNED)
+lua.execute('UnitAffectingCombat = function() return false end')
+P.sealAt = g.NOW - 29
+check("warning: silent out of combat", P.SealWarn() is False, g.WARNED)
+setup(LV8)
+
 # ---- The fight log ----
 lua.execute("""
 SEAL_ON, JUDG_ON, MANA, MAXMANA = true, false, 200, 400
-UnitAura = function(unit, i, filter)
-    if unit == "player" and SEAL_ON and i == 1 then return "Seal of Righteousness" end
-    if unit == "target" and JUDG_ON and i == 1 then return "Judgement of Light" end
+C_UnitAuras = C_UnitAuras or {}
+C_UnitAuras.GetAuraDataByIndex = function(unit, i, filter)
+    if unit == "player" and SEAL_ON and i == 1 then return { name = "Seal of Righteousness" } end
+    if unit == "target" and JUDG_ON and i == 1 then return { name = "Judgement of Light" } end
 end
 UnitPower = function() return MANA end
 UnitPowerMax = function() return MAXMANA end
@@ -241,7 +259,7 @@ check("fight log: cast line has Seal, Judgement and mana", re.match(r"^\d+\.\d J
 check("fight log: error counted", f1.errors["Not enough mana"] == 1)
 check("fight log: level and result saved", f1.level == 12 and f1.result == "won")
 # Auras hidden in combat (the logs showed s:0 j:0 in all 47 fights): the cast time is used instead.
-lua.execute("UnitAura = function() end")
+lua.execute("C_UnitAuras.GetAuraDataByIndex = function() end")
 g.NOW = 5000
 P.sealAt, P.judgeAt = 4990, 4995
 check("auras hidden: Seal cast 10 s ago counts as up", P.SealUp() is True)
@@ -332,10 +350,10 @@ class Timeline:
 
 
 tl = Timeline()
-tl.fight(25)
-check("one 25 s fight: the Seal once, Judgement every cooldown",
-      tl.casts.get("Seal of Command") == 1 and tl.casts.get("Judgement", 0) >= 3, tl.casts)
-check("one 25 s fight: the first cast is the Seal", tl.times[0][1] == "Seal of Command", tl.times[:3])
+tl.fight(20)
+check("one 20 s fight: the Seal once, Judgement every cooldown",
+      tl.casts.get("Seal of Command") == 1 and tl.casts.get("Judgement", 0) >= 2, tl.casts)
+check("one 20 s fight: the first cast is the Seal", tl.times[0][1] == "Seal of Command", tl.times[:3])
 
 # The user's pattern: fights of about 8 s with about 12 s between (gap median 28 s in the logs).
 tl = Timeline()
@@ -358,12 +376,12 @@ check("long fight: Holy Strike every 10 s and Judgement every 8 s (about 4 and 5
       tl.casts.get("Holy Strike", 0) >= 4 and tl.casts.get("Judgement", 0) >= 4, tl.casts)
 casts = dict((s_, t_) for t_, s_ in reversed(tl.times))
 first = [t_ for t_, s_ in tl.times if s_ == "Seal of Command"]
-check("long fight: the faded Seal is cast again mid-fight, not before it fades", len(first) == 2 and 30 <= first[1] - first[0] <= 36, tl.times)
+check("long fight: the faded Seal is cast again mid-fight, just before it fades", len(first) == 2 and 20 <= first[1] - first[0] <= 30, tl.times)
 check("first press: Judgement and Holy Strike together once the Seal is up",
       any(a[0] == b[0] and {a[1], b[1]} == {"Judgement", "Holy Strike"} for a in tl.times for b in tl.times), tl.times)
 tl = Timeline(); tl.fight(5); tl.rest(10); tl.fight(30)
 seals = [t_ for t_, s_ in tl.times if s_ == "Seal of Command"]
-check("Seal 15 s old at the pull: recast mid-fight after it fades", len(seals) == 2 and 30 <= seals[1] - seals[0] <= 38 and tl.seal_wasted == 0, tl.times)
+check("Seal 15 s old at the pull: recast mid-fight around its fade", len(seals) >= 2 and 20 <= seals[1] - seals[0] <= 38, tl.times)
 check("mana never negative in these fights", tl.mana >= 0, tl.mana)
 
 # ---- The analyzer reads a saved fight log ----

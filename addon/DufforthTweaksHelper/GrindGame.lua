@@ -25,35 +25,87 @@ function Gx.ClassToken()
     return token or "WARRIOR"
 end
 
--- Talent points per tree when the game tells them (it didn't on Forever's client in Nov 2026).
-function Grind.ReadTalents()
-    if not (GetNumTalentTabs and GetTalentTabInfo) then
-        local index = GetSpecialization and GetSpecialization()
-        if type(index) == "number" and index >= 1 and index <= 3 then
-            local points = { 0, 0, 0 }
-            points[index] = Grind.MIN_TALENT_POINTS
-            return points
-        end
-        return nil
+-- Talent points per tree, { tree 1, tree 2, tree 3 }, or nil when the game can't be asked.
+-- Forever's own talent window reads them with C_SpecializationInfo.GetSpecializationInfo(tab): its 7th value
+-- is pointsSpent (Blizzard_FrameXML/Cata/TalentFrameBase.lua). GetTalentTabInfo only exists when the
+-- "loadDeprecationFallbacks" setting is on, so it is the second choice. All guarded; secret values are skipped.
+local function Plain(v)
+    if issecretvalue and issecretvalue(v) then return nil end
+    return v
+end
+
+local function PointsFromSpecInfo()
+    local info = C_SpecializationInfo and C_SpecializationInfo.GetSpecializationInfo
+    if type(info) ~= "function" then return nil end
+    local points, got = {}, false
+    for tab = 1, 3 do
+        local ok, _, _, _, _, _, _, spent = pcall(info, tab, false, false)
+        local p = ok and Plain(spent) or nil
+        if type(p) == "number" and p >= 0 and p <= 61 then got = true; points[tab] = p else points[tab] = 0 end
     end
+    return got and points or nil
+end
+
+local function PointsFromTabInfo()
+    if not (GetNumTalentTabs and GetTalentTabInfo) then return nil end
     local points = {}
     for tab = 1, math.min(3, GetNumTalentTabs() or 0) do
         local values = { GetTalentTabInfo(tab) }
         local p
         for i = 2, #values do
-            local v = values[i]
-            if type(v) == "number" and (not issecretvalue or not issecretvalue(v)) and v >= 0 and v <= 61 then p = v; break end
+            local v = Plain(values[i])
+            if type(v) == "number" and v >= 0 and v <= 61 then p = v; break end
         end
         points[tab] = p or 0
     end
     return #points == 3 and points or nil
 end
 
+-- Second value: true when the points are the game's real numbers (false = only your current tree is known, counted
+-- as MIN_TALENT_POINTS; fight logs must not store that).
+function Grind.ReadTalents()
+    local points = PointsFromSpecInfo() or PointsFromTabInfo()
+    if points then return points, true end
+    -- Last resort: only the tree you are in is known (counts as MIN_TALENT_POINTS in it).
+    local current = (C_SpecializationInfo and C_SpecializationInfo.GetSpecialization) or GetSpecialization
+    local ok, index = pcall(current or function() end)
+    index = ok and Plain(index) or nil
+    if type(index) == "number" and index >= 1 and index <= 3 then
+        points = { 0, 0, 0 }
+        points[index] = Grind.MIN_TALENT_POINTS
+        return points, false
+    end
+    return nil
+end
+
+-- The one saved spec of this character, shared by Grind and Gear (user: single source of truth). nil = Auto.
+function Grind.SpecChoice()
+    local class = Gx.ClassToken()
+    local db = Gx.DB()
+    local key = db.spec[CharKey()]
+    if not key then
+        -- An older Gear-only choice moves here once (its Druid keys were cat and bear).
+        local old = DufforthTweaksHelperDB and DufforthTweaksHelperDB.gearSpec
+        local legacy = old and old[CharKey()]
+        if legacy then
+            legacy = ({ cat = "feral", bear = "tank" })[legacy] or legacy
+            if Grind.SpecInfo(class, legacy) then db.spec[CharKey()] = legacy; key = legacy end
+            old[CharKey()] = nil
+        end
+    end
+    if key and Grind.SpecInfo(class, key) then return key end
+    return nil
+end
+
+function Grind.SetSpecChoice(key)
+    Gx.DB().spec[CharKey()] = key
+end
+
 -- Your spec: your own choice (saved per character) first, else from talents, else nil.
 function Grind.CurrentSpec()
     local class = Gx.ClassToken()
-    local chosen = Gx.DB().spec[CharKey()]
-    if chosen and Grind.SpecInfo(class, chosen) then return Grind.SpecInfo(class, chosen), "chosen" end
+    local chosen = Grind.SpecChoice()
+    if chosen then return Grind.SpecInfo(class, chosen), "chosen" end
     local ok, points = pcall(Grind.ReadTalents)
     local key = ok and Grind.SpecFromTalents(class, points) or nil
     if key then return Grind.SpecInfo(class, key), "talents" end
@@ -61,7 +113,7 @@ function Grind.CurrentSpec()
 end
 
 function Grind.ChooseSpec(key)
-    Gx.DB().spec[CharKey()] = key
+    Grind.SetSpecChoice(key)
     Grind.choosing = false
     Grind.Refresh()
 end

@@ -217,6 +217,37 @@ lua.execute('UNITS.target = { guid = "Creature-0-1-1-1-2552-0000A", name = "With
 Log.Unit("target")
 lua.execute('UNITS.target = { guid = "Creature-0-1-1-1-9999-0000B", name = "Yellow Beast", level = 36, attack = true, reaction = 4 }')
 Log.Unit("target")
+# The log's timer and events run only while Mining is in the window (it was taken out of it on 2026-12-06).
+lua.execute("""
+TICKERS = {}
+C_Timer.NewTicker = function(s, f) local t = { fn = f, cancelled = false }; function t:Cancel() self.cancelled = true end; TICKERS[#TICKERS+1] = t; return t end
+DufforthTweaksHelperMenuKit = { TABS = { "Disenchant", "Fishing" } }
+local f = DufforthTweaksHelperMiningLog.events; f.registered = {}
+f.RegisterEvent = function(self, e) self.registered[e] = true end
+f.scripts.OnEvent(f, "PLAYER_LOGIN")
+""")
+check("mining: not in the window, so no timer starts and no unit or loot events are registered",
+      lua.eval("#TICKERS") == 0 and lua.eval("next(DufforthTweaksHelperMiningLog.events.registered)") is None, lua.eval("#TICKERS"))
+lua.execute("""
+DufforthTweaksHelperMenuKit.TABS[#DufforthTweaksHelperMenuKit.TABS + 1] = "Mining"
+local f = DufforthTweaksHelperMiningLog.events
+f.scripts.OnEvent(f, "PLAYER_LOGIN"); f.scripts.OnEvent(f, "PLAYER_LOGIN")
+""")
+check("mining: in the window, one timer and the events start (a second login event changes nothing)",
+      lua.eval("#TICKERS") == 1 and lua.eval("DufforthTweaksHelperMiningLog.events.registered.LOOT_OPENED") is True, lua.eval("#TICKERS"))
+lua.execute("DufforthTweaksHelperMenuKit = nil")
+
+# A mob whose name or level the game hides (secret): no error, nothing hidden is saved.
+lua.execute("""
+local function boom() error('attempt to perform arithmetic on a secret value') end
+SECRETV = setmetatable({}, { __add = boom, __lt = boom, __le = boom, __concat = boom })
+issecretvalue = function(v) return rawequal(v, SECRETV) end
+UNITS.target = { guid = "Creature-0-1-1-1-7777-0000C", name = SECRETV, level = SECRETV, attack = true, reaction = 2 }
+""")
+check("mining: a hostile with a hidden name or level raises no error",
+      lua.eval("function() return (pcall(DufforthTweaksHelperMiningLog.Unit, 'target')) end")() is True)
+check("mining: nothing hidden is saved for it",
+      lua.eval("(function() for _, r in pairs(DufforthTweaksHelperDB.mining.spots) do if r.mobs[7777] then return true end end return false end)()") is False)
 mines = list(g.DufforthTweaksHelperDB.mining.mines.values())
 check("one mined node, once, with what it gave and where", len(mines) == 1 and mines[0].ore == "Mithril"
       and mines[0]["items"][3858] == 2 and mines[0].map == 1417 and mines[0].x == 20, len(mines))

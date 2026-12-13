@@ -93,8 +93,8 @@ Gear.SCHOOLS = SCHOOLS
 
 -- Spell damage that helps your class from an item's tooltip lines, or nil when it has none (then the
 -- game's stats are kept as they are).
-function Gear.SchoolSpellDamage(lines, class)
-    local mine, found, total = SCHOOLS[class] or {}, false, 0
+function Gear.SchoolSpellDamage(lines, class, schools)
+    local mine, found, total = schools or SCHOOLS[class] or {}, false, 0
     for _, line in ipairs(lines or {}) do
         local text = type(line) == "table" and line.leftText or line
         if type(text) == "string" then
@@ -116,8 +116,8 @@ function Gear.SchoolSpellDamage(lines, class)
 end
 
 -- The advice's stats with spell damage counted for your class's schools only.
-function Gear.ApplySchools(stats, lines, class)
-    local sp = Gear.SchoolSpellDamage(lines, class)
+function Gear.ApplySchools(stats, lines, class, schools)
+    local sp = Gear.SchoolSpellDamage(lines, class, schools)
     if sp ~= nil then stats.sp = sp end
     return stats
 end
@@ -128,15 +128,30 @@ local function TooltipLines(id)
     return ok and data and data.lines or nil
 end
 
--- Points for a class; ranged = the ranged slot (its damage counts through ranged attack power).
-function Gear.Score(stats, class, ranged)
+-- The spec the advice is rated for now, or nil (then the class weights): see GearSpec.lua.
+local function CurrentSpec(class)
+    local GS = DufforthTweaksHelperGearSpec
+    if not (GS and GS.Current) then return nil end
+    local ok, spec = pcall(GS.Current, class)
+    return ok and spec or nil
+end
+local function Allows(spec, info)
+    local GS = DufforthTweaksHelperGearSpec
+    return not (spec and GS) or GS.Allows(spec, info.inv, info.class == WEAPON and info.subclass or nil)
+end
+
+-- Points for a class, or for a spec when given (its own weights, weapon kind rules); ranged = the ranged slot
+-- (its damage counts through ranged attack power). item = { inv, sub } tells the weapon kind.
+function Gear.Score(stats, class, ranged, spec, item)
     local weights = DufforthTweaksHelperConsumables and DufforthTweaksHelperConsumables.WEIGHTS or {}
-    local w = weights[class] or weights.WARRIOR or {}
-    local total = 0
+    local w = spec and spec.weights or weights[class] or weights.WARRIOR or {}
+    local GS = DufforthTweaksHelperGearSpec
+    local kind = spec and item and GS and GS.Kind(item.inv, item.sub) or nil
+    local total = kind and spec.bonus[kind] or 0
     for key, value in pairs(stats) do
         if key == "dps" then
             local per = ranged and (w.rap or 0) or (w.ap or 0)
-            total = total + value * AP_PER_DPS * per
+            total = total + value * AP_PER_DPS * per * ((spec and GS) and GS.DpsMult(spec, kind) or 1)
         else
             total = total + (w[key] or 0) * value
         end
@@ -146,13 +161,21 @@ end
 
 -- equipped = { [slot] = { score, name, invType } }; candidates = { { id, inv, score, source... } }.
 -- -> list of { slot, candidate, gain, current } best per slot and source (auction / quest).
-function Gear.Upgrades(candidates, equipped)
+function Gear.Upgrades(candidates, equipped, spec)
     local best = {}
     for _, c in ipairs(candidates) do
         local slots = SLOTS[c.inv]
         if slots then
             -- Rings and trinkets: compare with the weaker of your two.
             local slot, current = nil, nil
+            local main, off = equipped[16], equipped[17]
+            if spec and spec.twoHand and c.inv == 17 and main and main.inv and main.inv ~= 17 then
+                -- A two-handed spec weighs the two-hander against the one-hander and whatever is in the other hand.
+                slots = {}
+                slot = 16
+                current = { score = main.score + (off and off.score or 0), name = main.name .. (off and (" + " .. off.name) or ""),
+                    norm = main.norm }
+            end
             for _, s in ipairs(slots) do
                 local e = equipped[s]
                 local fits = true
@@ -223,7 +246,7 @@ local function Request(id)
     pending[id] = true
 end
 
-local function Equipped(class)
+local function Equipped(class, spec)
     local out = {}
     for slot = 1, 18 do
         local link = GetInventoryItemLink and GetInventoryItemLink("player", slot)
@@ -233,8 +256,10 @@ local function Equipped(class)
             local info = id and ItemInfo(id) or {}
             local lines = C_TooltipInfo and C_TooltipInfo.GetInventoryItem and select(2, pcall(C_TooltipInfo.GetInventoryItem, "player", slot))
             lines = type(lines) == "table" and lines.lines or (id and TooltipLines(id))
-            local norm = stats and Gear.ApplySchools(Gear.Normalize(stats), lines, class)
-            out[slot] = { score = norm and Gear.Score(norm, class, slot == 18) or 0, name = info.name or "?", inv = info.inv, link = link, id = id }
+            local norm = stats and Gear.ApplySchools(Gear.Normalize(stats), lines, class, spec and spec.schools)
+            local item = { inv = info.inv, sub = info.class == WEAPON and info.subclass or nil }
+            out[slot] = { score = norm and Gear.Score(norm, class, slot == 18, spec, item) or 0, name = info.name or "?", inv = info.inv,
+                link = link, id = id, norm = norm }
         end
     end
     return out
@@ -265,7 +290,8 @@ end
 local RANGED_INV = { [15] = true, [25] = true, [26] = true }
 function Gear.RewardChoices()
     local class, level = select(2, UnitClass("player")), UnitLevel("player")
-    local equipped = Equipped(class)
+    local spec = CurrentSpec(class)
+    local equipped = Equipped(class, spec)
     local getInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
     local out = {}
     for i = 1, (GetNumQuestChoices and GetNumQuestChoices()) or 0 do
@@ -274,11 +300,13 @@ function Gear.RewardChoices()
         local info = id and ItemInfo(id) or {}
         local price = id and getInfo and select(11, getInfo(id)) or 0
         local gain
-        if id and info.inv and Gear.CanWear(class, level, info.class, info.subclass) then
+        if id and info.inv and Gear.CanWear(class, level, info.class, info.subclass) and Allows(spec, info) then
             local stats = ItemStats(link)
-            local norm = stats and Gear.ApplySchools(Gear.Normalize(stats), TooltipLines(id), class)
+            local norm = stats and Gear.ApplySchools(Gear.Normalize(stats), TooltipLines(id), class, spec and spec.schools)
             if norm then
-                local up = Gear.Upgrades({ { id = id, inv = info.inv, score = Gear.Score(norm, class, RANGED_INV[info.inv]), source = "quest" } }, equipped)
+                local item = { inv = info.inv, sub = info.class == WEAPON and info.subclass or nil }
+                local up = Gear.Upgrades({ { id = id, inv = info.inv, sub = item.sub, norm = norm, source = "quest",
+                    score = Gear.Score(norm, class, RANGED_INV[info.inv], spec, item) } }, equipped, spec)
                 gain = up[1] and up[1].gain or nil
             end
         end
@@ -295,15 +323,19 @@ function Gear.Advice()
     local faction = UnitFactionGroup and UnitFactionGroup("player")
     local side = faction == "Alliance" and "A" or faction == "Horde" and "H" or ""
     local prices = Prices()
+    local spec = CurrentSpec(class)
     local candidates, waiting = {}, 0
-    local function Add(id, inv, source, extra)
+    local function Add(id, inv, source, extra, itemClass, subclass)
+        if not Allows(spec, { inv = inv, class = itemClass, subclass = subclass }) then return end
         local stats = ItemStats("item:" .. id)
         if not stats or next(stats) == nil then
             Request(id); waiting = waiting + 1
             return
         end
-        local norm = Gear.ApplySchools(Gear.Normalize(stats), TooltipLines(id), class)
-        local c = { id = id, inv = inv, source = source, score = Gear.Score(norm, class, SLOTS[inv] and SLOTS[inv][1] == 18) }
+        local norm = Gear.ApplySchools(Gear.Normalize(stats), TooltipLines(id), class, spec and spec.schools)
+        local sub = itemClass == WEAPON and subclass or nil
+        local c = { id = id, inv = inv, sub = sub, norm = norm, source = source,
+            score = Gear.Score(norm, class, SLOTS[inv] and SLOTS[inv][1] == 18, spec, { inv = inv, sub = sub }) }
         for k, v in pairs(extra or {}) do c[k] = v end
         candidates[#candidates + 1] = c
     end
@@ -311,7 +343,7 @@ function Gear.Advice()
         local id, inv, rl, itemClass, sub = row[1], row[2], row[3], row[4], row[5]
         local price = prices[id]
         if price and rl <= level and rl >= level - LEVEL_WINDOW and Gear.CanWear(class, level, itemClass, sub) then
-            Add(id, inv, "auction", { price = price })
+            Add(id, inv, "auction", { price = price }, itemClass, sub)
         end
     end
     local done = function(id)
@@ -323,16 +355,17 @@ function Gear.Advice()
             if not info.inv then
                 Request(id); waiting = waiting + 1
             elseif info.class and Gear.CanWear(class, level, info.class, info.subclass) and (not info.minLevel or info.minLevel <= level + QUEST_ABOVE) then
-                Add(id, info.inv, "quest", { quest = q })
+                Add(id, info.inv, "quest", { quest = q }, info.class, info.subclass)
             end
         end
     end
-    return Gear.Upgrades(candidates, Equipped(class)), waiting
+    return Gear.Upgrades(candidates, Equipped(class, spec), spec), waiting, spec
 end
 
 -- ---- Panel ----
-local ROW_HEIGHT, TOP = 30, -40
+local ROW_HEIGHT, TOP = 30, -64 -- the spec picker row sits between the note and the list
 local panel, lines, rows, offset = nil, {}, {}, 0
+local picker
 
 -- Rows that fit the page now: the window can be made taller or shorter, so more rows are made than
 -- fit and the rest stay hidden.
@@ -413,13 +446,18 @@ end
 
 function Gear.Refresh()
     if not panel or not (panel.IsVisible and panel:IsVisible()) then return end
-    local ok, upgrades, waiting = pcall(Gear.Advice)
+    local ok, upgrades, waiting, spec = pcall(Gear.Advice)
     if not ok then
         panel.empty:SetText(L["|cffff5555The gear advice hit an error:|r "] .. tostring(upgrades))
         return
     end
-    local _, className = UnitClass and UnitClass("player")
+    local className = UnitClass and (UnitClass("player")) -- the first value is the name in the game's language
     panel.title:SetText(string.format(L["Gear upgrades for your %s, level %d"], className or "class", UnitLevel and UnitLevel("player") or 1))
+    local GS = DufforthTweaksHelperGearSpec
+    if GS then
+        panel.legend:SetText(GS.Status(select(2, UnitClass("player"))) .. L[" Hover an item to see why."])
+        if picker then picker.Refresh() end
+    end
     rows = {}
     local auction, quest = {}, {}
     for _, u in ipairs(upgrades) do
@@ -441,6 +479,10 @@ local function ShowRow(line)
     if GameTooltip.SetItemByID then GameTooltip:SetItemByID(c.id) else GameTooltip:SetText(NameOf(c.id)) end
     GameTooltip:AddLine(" ")
     GameTooltip:AddDoubleLine(L["Better than "] .. r.current.name, string.format(L["+%.1f points"], r.gain), 0.8, 0.8, 0.8, 0.25, 1, 0.25)
+    local GS = DufforthTweaksHelperGearSpec
+    local spec = GS and GS.Current and GS.Current(select(2, UnitClass("player")))
+    local why = spec and GS.WhyText(r, spec)
+    if why then GameTooltip:AddLine(why, 0.9, 0.9, 0.9, true) end
     if c.source == "quest" then
         GameTooltip:AddLine(string.format(L["Reward of \"%s\" (level %d) in %s%s."], c.quest.title, c.quest.level, c.quest.zone,
             c.quest.giver ~= "" and (L[", from "] .. c.quest.giver) or ""), 1, 0.82, 0, true)
@@ -463,9 +505,14 @@ function Gear.BuildPanel(parent, width)
     panel = parent
     panel.title = parent:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     panel.title:SetPoint("TOPLEFT", 8, -4)
+    panel.title:SetJustifyH("LEFT")
+    if DufforthTweaksHelper.OneRow then DufforthTweaksHelper.OneRow(panel.title, parent, width - 184) end
     panel.legend = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     panel.legend:SetPoint("TOPLEFT", 8, -22); panel.legend:SetWidth(width - 16); panel.legend:SetJustifyH("LEFT")
+    if DufforthTweaksHelper.OneRow then DufforthTweaksHelper.OneRow(panel.legend, parent, width - 16) end
+    if panel.legend.SetWordWrap then panel.legend:SetWordWrap(false) end -- one line; the picker sits right under it
     panel.legend:SetText(L["Better than what you wear, by points for your class. Hover for the item; at the AH, Search opens it."])
+    if DufforthTweaksHelperGearSpec then picker = DufforthTweaksHelperGearSpec.BuildPicker(parent, width, -40) end
     panel.status = parent:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
     panel.status:SetPoint("BOTTOMLEFT", 8, 8)
     panel.empty = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlight")

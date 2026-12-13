@@ -329,7 +329,8 @@ local function ToggleMenu(tab)
     if tab and TAB_NAMES[tab] then
         if (tab == "warrior" or tab == "druid" or tab == "paladin" or tab == "shaman") and classViews.macro then K.ShowClassView("macro")
         elseif (tab == "consumables" or tab == "gear") and classViews[tab] then K.ShowClassView(tab)
-        elseif tab == "levellog" or tab == "log" then DB().settingsView = "logs"
+        elseif tab == "levellog" then DB().settingsView = "levellog"
+        elseif tab == "log" then DB().settingsView = "logs"
         elseif tab == "crafting" then K.ShowDisenchantView("craft")
         elseif tab == "disenchant" then K.ShowDisenchantView("settings") end
         ShowTab(TAB_NAMES[tab])

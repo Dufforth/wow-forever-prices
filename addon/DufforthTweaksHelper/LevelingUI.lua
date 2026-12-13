@@ -69,10 +69,10 @@ function Leveling.BuildPanel(parent, width)
     end)
     Lv.Tip(Lv.panel.bracketButton, L["Which bracket the plan button builds: the one with your skill, or the next one. Click to switch."])
     Lv.panel.total = parent:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    Lv.panel.total:SetPoint("TOPRIGHT", Lv.panel.bracketButton, "TOPLEFT", -6, -4); Lv.panel.total:SetJustifyH("RIGHT")
+    Lv.panel.total:SetPoint("TOPRIGHT", -8, LAY.summary); Lv.panel.total:SetJustifyH("RIGHT") -- on the summary line, clear of the buttons
 
     Lv.panel.summary = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    Lv.panel.summary:SetPoint("TOPLEFT", 8, LAY.summary); Lv.OneLine(Lv.panel.summary, width - 16)
+    Lv.panel.summary:SetPoint("TOPLEFT", 8, LAY.summary); Lv.OneLine(Lv.panel.summary, width - 110) -- the total is at its right
     Lv.panel.notice = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     Lv.panel.notice:SetPoint("TOPLEFT", 8, LAY.notice); Lv.OneLine(Lv.panel.notice, width - 16)
     -- Hovering the summary or notice shows the cost breakdown and every note in full.
@@ -111,6 +111,8 @@ function Leveling.BuildPanel(parent, width)
         sinceDraw = sinceDraw + (elapsed or 0)
         if sinceDraw >= 0.1 then sinceDraw = 0; Lv.UpdateProgress() end
     end)
+    bar:SetScript("OnShow", function() Lv.panel.total:Hide() end) -- the bar takes the summary line
+    bar:SetScript("OnHide", function() Lv.panel.total:Show() end)
     Lv.panel.progress:Hide()
 
     Lv.panel.empty = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlight")

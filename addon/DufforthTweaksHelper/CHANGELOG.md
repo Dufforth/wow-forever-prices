@@ -2,7 +2,46 @@
 
 Newest first. Every release on the website gets an entry here.
 
-## Unreleased (4.38.3)
+## 4.39.0 (2026-12-13)
+
+New files were added: restart the game once after updating. Not yet tried in game unless noted.
+
+### One-button macros
+- Rogue, Priest and Warlock get their own button, written for your spec from your live spell values.
+- Balance Druid gets a caster button (Starfire or Wrath, with Moonfire and Insect Swarm).
+- Mage, Priest, Warlock and Rogue cast each damage spell once per target, then use the wand.
+- Arms Warrior: Mortal Strike stands alone and Overpower is on Shift.
+- Shaman: a melee button when it is stronger than Lightning Bolt, with boxes to force either one.
+- Paladin: the Seal is renewed before it fades, with a sound and a warning.
+
+### Next-spell icon and spell values
+- New heal and finisher icons beside the next-spell icon when health is low.
+- Holy Strike and other weapon abilities show the whole hit, not only the bonus.
+- Talent bonuses are counted again, and fight logs record your talents.
+- Fixed errors from numbers the game hides in a fight.
+- The advice is logged so it can be checked.
+
+### Gear and talents
+- Gear advice follows your spec, with a button per talent tree.
+- Grind and Gear share one saved spec per character.
+
+### Leveling guide
+- New "Find my step": says where you left off and lets you continue there or undo.
+
+### Alts and cooldowns
+- The Alts tab is now one sortable table, one row per character.
+- World buffs of every character are shown with the time left.
+- Craft, Search or Use buttons for profession cooldowns, and a clearer cooldown notice.
+
+### Professions and disenchant
+- No more invented disenchant skill limits: the limit is learned when the game refuses.
+
+### Performance and fixes
+- Much less memory and garbage: guide routes are built only when used, other classes' fight logs are stored as text, and less work runs in the background.
+- Fixed bugs in the guide's right-click menu, the Gear title, the guide log and the character key.
+- 110 more texts in Spanish.
+
+## 4.38.3 (2026-12-13)
 
 - **Shopping list shows what you already have.** Each material line reads "Light Leather 40/72 - need 32": have/need and how many are missing. "Have" counts this character's bags, bank (the game remembers the last bank visit) and mailbox (saved when you open it); the hover splits bags, bank and mailbox. The price of a line, the list's summary and the "Spend" total count only the missing quantity; a complete item turns green, has no price and moves to the bottom, and when every material is held the summary says so ("you have all the materials on the list") and the total says "Nothing to buy". The step's material rows use the same counts, so they agree with the list. It updates on bag, bank and mail events (throttled, half a second). Materials already spent by crafts are never asked for again: the plan only counts the crafts left from your skill. `/reload` is enough.
 

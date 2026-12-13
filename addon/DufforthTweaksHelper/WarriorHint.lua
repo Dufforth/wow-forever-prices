@@ -67,12 +67,12 @@ function W.TargetHasMyDebuff(name)
     for i = 1, 40 do
         local auraName
         if C_UnitAuras and C_UnitAuras.GetAuraDataByIndex then
-            local aura = C_UnitAuras.GetAuraDataByIndex("target", i, "HARMFUL|PLAYER")
-            if not aura then return false end
+            local ok, aura = pcall(C_UnitAuras.GetAuraDataByIndex, "target", i, "HARMFUL|PLAYER")
+            if not ok or not aura then return false end
             auraName = S.Plain(aura.name)
         elseif UnitDebuff then
-            local debuffName = UnitDebuff("target", i, "PLAYER")
-            if not debuffName then return false end
+            local ok, debuffName = pcall(UnitDebuff, "target", i, "PLAYER")
+            if not ok or not debuffName then return false end
             auraName = S.Plain(debuffName)
         else
             return false
@@ -82,23 +82,24 @@ function W.TargetHasMyDebuff(name)
     return false
 end
 
-function S.HintFacts()
+-- `into`: a table to refill instead of a new one (the 10-a-second fight tick passes its own: no garbage).
+function S.HintFacts(into)
     local state = W.state
     local known = state.known or W.KnownSpells()
     local numbers = state.numbers or W.StanceNumbers(known)
-    return {
-        known = known,
-        stance = W.CurrentStance(numbers),
-        inCombat = UnitAffectingCombat("player") and true or false,
-        inGroup = (IsInGroup and IsInGroup()) or (GetNumGroupMembers and GetNumGroupMembers() > 0) or false,
-        shield = W.HasShield(),
-        rendOnTarget = W.TargetHasMyDebuff("Rend"),
-        shoutLeft = W.BuffLeft(S.SHOUT),
-        shoutInMacro = state.shout,
-        chargeStances = state.chargeStances, chargeInCombat = state.chargeInCombat,
-        charge = S.DB().charge,
-        victoryInMacro = state.victoryInMacro,
-    }
+    local facts = into or {}
+    facts.known = known
+    facts.stance = W.CurrentStance(numbers)
+    facts.inCombat = UnitAffectingCombat("player") and true or false
+    facts.inGroup = (IsInGroup and IsInGroup()) or (GetNumGroupMembers and GetNumGroupMembers() > 0) or false
+    facts.shield = W.HasShield()
+    facts.rendOnTarget = W.TargetHasMyDebuff("Rend")
+    facts.shoutLeft = W.BuffLeft(S.SHOUT)
+    facts.shoutInMacro = state.shout
+    facts.chargeStances, facts.chargeInCombat = state.chargeStances, state.chargeInCombat
+    facts.charge = S.DB().charge
+    facts.victoryInMacro = state.victoryInMacro
+    return facts
 end
 
 -- The bar buttons and the picture of the next press on the DTH Button macros live in OneButton.lua.
@@ -243,6 +244,14 @@ function W.IconPick()
     return pick[1], pick[2], pick[3]
 end
 
+-- Whether the single-target macro text has this piece (plain find).
+function S.ButtonHas(piece)
+    for _, line in ipairs(W.state.lines or {}) do
+        if string.find(line, piece, 1, true) then return true end
+    end
+    return false
+end
+
 -- An interrupt, a curse to cleanse or another spell for its own key.
 function W.IconPrompt()
     local facts = S.HintFacts()
@@ -253,7 +262,9 @@ function W.IconPrompt()
     W.currentInterrupt = interrupt
     if not interrupt then return nil end
     return interrupt, facts.casting and W.Interrupt(facts, S.SpellReady) and L["|cffff3030Enemy casting|r"]
-        or interrupt == cleanse and ("|cffc080ff" .. curse .. "|r") or L["|cffff3030Own key|r"]
+        or interrupt == cleanse and ("|cffc080ff" .. curse .. "|r")
+        or interrupt == "Overpower" and S.ButtonHas("[mod:shift") and L["|cffff3030Hold Shift and press|r"]
+        or L["|cffff3030Own key|r"]
 end
 
 -- After a kill the icon also shows without a target, counting down Victory Rush.
@@ -310,7 +321,7 @@ OB.Register("WARRIOR", {
     help = L["|cffffd100How to use it:|r two buttons that never mix. |cffffd100DTH Button|r hits one enemy; |cffffd100DTH Button AoE|r hits every enemy around you (Thunder Clap, Whirlwind, Cleave, Demoralizing Shout, Sweeping Strikes). Put each on your action bar and press the AoE one when 2 or more enemies are on you; the icon tells you. After every fight the addon rewrites both for the spells you know, your stances and your Battle Shout."],
     preview = function()
         local lines = W.state.lines
-        return lines and (L["The macro. The game tries one global-cooldown spell per press, so each stance has one line that steps through its spells. Victory Rush, Execute and Shield Bash go on their own keys; the icon flashes red when to press them:\n"] .. table.concat(lines, "\n")
+        return lines and (L["The macro. The game tries one global-cooldown spell per press, so each stance has one line that steps through its spells. Mortal Strike stands alone, because a second step in its sequence holds it back. Overpower waits on Shift; Victory Rush, Execute and Shield Bash go on their own keys; the icon flashes red when to press them:\n"] .. table.concat(lines, "\n")
             .. "\n|cffffd100" .. S.MACRO_AOE .. ":|r\n" .. table.concat(W.state.aoeLines or {}, "\n")) or ""
     end,
 })

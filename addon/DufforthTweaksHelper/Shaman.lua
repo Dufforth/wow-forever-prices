@@ -3,9 +3,11 @@
 --  * on each press the game tries only the FIRST matching spell that uses the global cooldown;
 --  * "/castsequence ... X,nil" casts X once and then is skipped; reset=combat starts it over;
 --  * a castsequence step moves only when its spell is cast (a refused one stays).
--- The button (caster leveling): Flame Shock once a fight, then Lightning Bolt on every press.
--- Shift is Earth Shock (the interrupt), Ctrl heals you, Alt puts Lightning Shield back up; totems and
--- Ancestral Spirit stay on their own keys. Out of combat the first press puts up Lightning Shield.
+-- Two buttons, chosen per character (P.Melee: your weapon and Earth Shock against Lightning Bolt):
+--  * melee: Lightning Bolt opens, then your swings and Earth Shock whenever it is ready;
+--  * caster: Flame Shock once a fight, then Lightning Bolt on every press; Shift is Earth Shock (the interrupt).
+-- In both Ctrl heals you and Alt puts Lightning Shield back up; totems and Ancestral Spirit stay on their
+-- own keys. Out of combat the first press puts up Lightning Shield.
 -- The addon never casts. The fight log (DufforthTweaksHelperDB.shaman.fights) is the Paladin one:
 -- every cast, each error, mana, how long the shield and the Flame Shock were up (not yet checked in game).
 
@@ -22,6 +24,8 @@ P.MACRO_NAME, P.MACRO_LIMIT = MACRO_NAME, MACRO_LIMIT
 local HEALS = { "Lesser Healing Wave", "Healing Wave" }
 local SHIELDS = { "Lightning Shield" }
 local HEAL_BELOW = 35 -- percent of your health
+local SHOCK_CD = 6 -- seconds; the shortest gap between two Earth Shocks in the fight log is 5.9
+local SWITCH = 1.15 -- the other button must be 15% better before the macro changes (no flipping)
 P.OFF_GCD = {} -- nothing in the button is off the global cooldown
 local ON_SWING = {}
 
@@ -88,17 +92,19 @@ local function FirstKnown(known, names, skip)
     for _, name in ipairs(names) do if known[name] and not (skip and skip[name]) then return name end end
 end
 
--- options: shock (Flame Shock once a fight), skip = { [spell] = true } (left out to fit), compact
+-- options: melee (the melee button), shock (caster: Flame Shock once a fight), skip = { [spell] = true } (left out to fit), compact
 -- (no space after "]").
 function P.BuildLines(known, options)
     options = options or {}
     local skip = options.skip or {}
+    local melee = options.melee and known["Earth Shock"]
     local out = { "/targetenemy [noharm][dead]" } -- the first press picks the nearest enemy
+    if melee then out[2] = "/startattack" end
     local shield = FirstKnown(known, SHIELDS, skip)
 
-    -- Modifier keys, one line: Shift interrupts, Ctrl heals you, Alt puts the shield back up by hand.
+    -- Modifier keys, one line: Shift interrupts (caster only), Ctrl heals you, Alt puts the shield back up by hand.
     local keys = {}
-    if known["Earth Shock"] and not skip["Earth Shock"] then keys[#keys + 1] = "[mod:shift] Earth Shock" end
+    if known["Earth Shock"] and not melee and not skip["Earth Shock"] then keys[#keys + 1] = "[mod:shift] Earth Shock" end
     local heal = FirstKnown(known, HEALS, skip)
     if heal then keys[#keys + 1] = "[mod:ctrl,target=player] " .. heal end
     if shield and not skip["Shield key"] then keys[#keys + 1] = "[mod:alt] " .. shield end
@@ -109,11 +115,17 @@ function P.BuildLines(known, options)
         out[#out + 1] = "/castsequence [nocombat,target=player] reset=300 " .. shield .. ",nil"
     end
 
-    -- The fight: Flame Shock once, then Lightning Bolt on every press.
-    if known["Flame Shock"] and options.shock and not skip["Flame Shock"] then
-        out[#out + 1] = "/castsequence reset=combat Flame Shock,nil"
+    if melee then
+        -- The fight: one bolt to open, then swings and Earth Shock. A bolt in melee stops your swings while it casts.
+        if known["Lightning Bolt"] then out[#out + 1] = "/castsequence reset=combat Lightning Bolt,nil" end
+        out[#out + 1] = "/cast Earth Shock"
+    else
+        -- The fight: Flame Shock once, then Lightning Bolt on every press.
+        if known["Flame Shock"] and options.shock and not skip["Flame Shock"] then
+            out[#out + 1] = "/castsequence reset=combat Flame Shock,nil"
+        end
+        if known["Lightning Bolt"] then out[#out + 1] = "/cast Lightning Bolt" end
     end
-    if known["Lightning Bolt"] then out[#out + 1] = "/cast Lightning Bolt" end
     if #out == 1 then out[2] = "/cast Lightning Bolt" end
 
     if options.compact then
@@ -130,7 +142,7 @@ function P.Fit(known, options)
     options = options or {}
     local skip, dropped = {}, {}
     local function try(compact)
-        local lines = P.BuildLines(known, { shock = options.shock, skip = skip, compact = compact })
+        local lines = P.BuildLines(known, { melee = options.melee, shock = options.shock, skip = skip, compact = compact })
         return lines, #table.concat(lines, "\n")
     end
     local lines, size = try(false)
@@ -149,6 +161,55 @@ function P.Fit(known, options)
     return lines, dropped
 end
 
+-- ---- Melee or caster ----
+
+local function Read(fn, ...)
+    if type(fn) ~= "function" then return nil end
+    local ok, a, b = pcall(fn, ...)
+    if not ok then return nil end
+    a, b = Plain(a), Plain(b)
+    return type(a) == "number" and a or nil, type(b) == "number" and b or nil
+end
+
+-- A spell's average damage and cast time, from its own text (SpellCalcLive.lua).
+function P.SpellNumbers(name)
+    local C = DufforthTweaksHelperSpellCalc
+    local info = C and C.Value and C_Spell and C_Spell.GetSpellInfo and C_Spell.GetSpellInfo(name)
+    local id = type(info) == "table" and info.spellID or (GetSpellInfo and select(7, GetSpellInfo(name)))
+    local v = id and C and C.Value and C.Value(id)
+    if v then return v.avg, v.castTime end
+end
+
+-- Damage per second of each button in melee range: swings + Earth Shock, and Lightning Bolt. nil = can't be read.
+function P.Compare()
+    local low, high = Read(UnitDamage, "player")
+    local speed = Read(UnitAttackSpeed, "player")
+    local okB, bolt, cast = pcall(P.SpellNumbers, "Lightning Bolt")
+    local okS, shock = pcall(P.SpellNumbers, "Earth Shock")
+    bolt, shock = okB and bolt, okS and shock
+    if not (low and high and speed and speed > 0 and bolt and bolt > 0) then return nil end
+    return (low + high) / 2 / speed + (shock or 0) / SHOCK_CD, bolt / math.max(cast or 0, 1.5)
+end
+
+-- True for the melee button. The choice is saved per character (by GUID: two shamans can share a name key) and
+-- changes only when the other one is clearly better. The fight log is not used to choose: the caster button
+-- itself keeps the melee share low, so it would never change back.
+function P.Melee(known)
+    local options = DB()
+    if not known["Earth Shock"] then return false end
+    if options.force then return options.force == "melee" end
+    options.style = options.style or {}
+    local who = UnitGUID and Plain(UnitGUID("player")) or "?"
+    local saved = options.style[who]
+    local melee, caster = P.Compare()
+    P.state.meleeDps, P.state.casterDps = melee, caster
+    if not melee then return saved ~= "caster" end
+    local need = saved == "melee" and 1 / SWITCH or saved == "caster" and SWITCH or 1
+    local pick = melee >= caster * need
+    options.style[who] = pick and "melee" or "caster"
+    return pick
+end
+
 -- ---- Writing the macro ----
 
 P.state = { status = L["Not built yet."] }
@@ -161,7 +222,9 @@ function P.Update()
     if Lockdown() then state.pending = true; return false end
     state.pending = false
     local known = W.KnownSpells()
-    local lines, dropped = P.Fit(known, { shock = options.shock })
+    local melee = P.Melee(known)
+    local lines, dropped = P.Fit(known, { melee = melee, shock = options.shock })
+    state.melee = melee
     local body = table.concat(lines, "\n")
     state.known, state.lines, state.dropped = known, lines, dropped
     if body == state.body then return false end -- unchanged: don't reset the sequences
@@ -237,10 +300,16 @@ end
 
 -- ---- What the button does next (the icon) ----
 
+-- Earth Shock went off: the game hides cooldowns in combat, so its 6 seconds are counted from here.
+function P.NoteCast(name)
+    if name == "Earth Shock" then P.shockAt = GetTime() end
+end
+
 local function SpellReady(name)
     local usable, noMana = SpellUsable(name)
     usable, noMana = Plain(usable), Plain(noMana)
     if usable == false or noMana then return false end
+    if name == "Earth Shock" and P.shockAt and GetTime() - P.shockAt < SHOCK_CD then return false end
     if UnitExists("target") and not SpellInRange(name) then return false end
     return true
 end
@@ -274,8 +343,16 @@ function P.Pick(facts, ready, now)
     return W.ButtonPick(lines, facts, ready, now or GetTime(), P.OFF_GCD, WHY_NOT_READY)
 end
 
--- A spell for a modifier: a heal when you're low (Ctrl), the interrupt when the target casts (Shift),
--- the shield when it fell off in a fight (Alt).
+-- Whether the macro as built uses a modifier key ("shift", "alt").
+local function HasKey(key)
+    for _, line in ipairs(P.state.lines or {}) do
+        if string.find(line, "[mod:" .. key, 1, true) then return true end
+    end
+    return false
+end
+
+-- A spell for a modifier: a heal when you're low (Ctrl), the interrupt when the target casts (Shift, caster
+-- button only: the melee one casts Earth Shock by itself), the shield when it fell off in a fight (Alt).
 function P.OwnKeyPrompt(facts, ready, casting, health, shieldUp)
     local known = facts.known
     if health and health < HEAL_BELOW then
@@ -283,10 +360,10 @@ function P.OwnKeyPrompt(facts, ready, casting, health, shieldUp)
             if known[name] and ready(name) then return name, L["|cffff3030Low health: hold Ctrl and press|r"] end
         end
     end
-    if casting and known["Earth Shock"] and ready("Earth Shock") then
+    if casting and HasKey("shift") and known["Earth Shock"] and ready("Earth Shock") then
         return "Earth Shock", L["|cffff3030Enemy casting: hold Shift and press|r"]
     end
-    if facts.inCombat and shieldUp == false then
+    if facts.inCombat and shieldUp == false and HasKey("alt") then
         local shield = FirstKnown(known, SHIELDS)
         if shield and ready(shield) then return shield, L["|cffff3030Shield is down: hold Alt and press|r"] end
     end
@@ -348,7 +425,7 @@ function P.FightStart()
         character = DufforthTweaksHelper.CharacterKey and DufforthTweaksHelper.CharacterKey() or "?",
         zone = GetRealZoneText and GetRealZoneText() or "?", level = UnitLevel("player") or 0,
         group = facts.inGroup, macro = body and MacroId(body) or 0,
-        shock = DB().shock and true or false,
+        shock = DB().shock and true or false, style = P.state.melee and "melee" or "caster",
         casts = {}, errors = {}, tries = {}, tried = {}, result = "won", manual = {},
         seconds_seen = 0, shield_seconds = 0, flame_seconds = 0, enemies = 0,
         mana_start = ManaPercent() or -1,
@@ -428,16 +505,45 @@ function P.ClearLog() DB().fights = {}; DB().macros = {} end
 
 -- ---- Rules and the small clock (the fight log's samples) ----
 
+-- The two boxes exclude each other; both off is automatic.
+local function Force(style)
+    return function(on)
+        if on then DB().force = style elseif DB().force == style then DB().force = nil end
+        P.state.body = nil
+        P.SafeUpdate()
+    end
+end
+
+-- Which button this is and why, above the macro text.
+function P.Preview()
+    local state = P.state
+    if not state.lines then return "" end
+    local head = state.melee and L["Melee button"] or L["Caster button"]
+    if state.meleeDps and not DB().force and state.known and state.known["Earth Shock"] then
+        head = head .. string.format(L[" (weapon and Earth Shock %d damage per second, Lightning Bolt %d)"],
+            math.floor(state.meleeDps + 0.5), math.floor(state.casterDps + 0.5))
+    end
+    return head .. "\n" .. L["The macro:\n"] .. table.concat(state.lines, "\n")
+end
+
 OB.Register("SHAMAN", {
     state = P.state, update = P.SafeUpdate,
     rebuild = function() P.state.body = nil; return P.SafeUpdate() end,
     pick = P.IconPick, prompt = P.IconPrompt, notes = P.IconNotes,
-    options = { { label = L["Cast Flame Shock once a fight"],
-        tip = L["Flame Shock costs mana and only pays off in longer fights. Turn it off to cast only Lightning Bolt. Your fight log shows how long fights last."],
-        get = function() return DB().shock end,
-        set = function(on) DB().shock = on; P.state.body = nil; P.SafeUpdate() end } },
-    help = L["|cffffd100How to use it:|r 1. Click |cffffd100Put it on my cursor|r. 2. Drop it on your action bar. 3. Press only that key in fights: Flame Shock once, then Lightning Bolt on every press.\nHold |cffffd100Shift|r for Earth Shock (interrupt), |cffffd100Ctrl|r to heal yourself, |cffffd100Alt|r to put Lightning Shield back up. Totems and Ancestral Spirit stay on their own keys. Out of combat the first press gives you Lightning Shield."],
-    preview = function() return P.state.lines and (L["The macro:\n"] .. table.concat(P.state.lines, "\n")) or "" end,
+    options = {
+        { label = L["Always the melee button"],
+            tip = L["Lightning Bolt opens, then your swings and Earth Shock. Both boxes off: the addon compares your weapon and Earth Shock with Lightning Bolt and picks the stronger button for this character. Needs Earth Shock."],
+            get = function() return DB().force == "melee" end, set = Force("melee") },
+        { label = L["Always the caster button"],
+            tip = L["Lightning Bolt on every press. Both boxes off: the addon picks the stronger button for this character."],
+            get = function() return DB().force == "caster" end, set = Force("caster") },
+        { label = L["Cast Flame Shock once a fight"],
+            tip = L["Only in the caster button. Flame Shock costs mana and only pays off in longer fights. Turn it off to cast only Lightning Bolt. Your fight log shows how long fights last."],
+            get = function() return DB().shock end,
+            set = function(on) DB().shock = on; P.state.body = nil; P.SafeUpdate() end },
+    },
+    help = L["|cffffd100How to use it:|r 1. Click |cffffd100Put it on my cursor|r. 2. Drop it on your action bar. 3. Press only that key in fights. |cffffd100Melee button:|r Lightning Bolt opens, then your swings and Earth Shock. |cffffd100Caster button:|r Lightning Bolt on every press, hold |cffffd100Shift|r for Earth Shock (interrupt). The addon picks the stronger one for your weapon.\nHold |cffffd100Ctrl|r to heal yourself, |cffffd100Alt|r to put Lightning Shield back up. Totems and Ancestral Spirit stay on their own keys."],
+    preview = P.Preview,
 })
 
 local function StartClock()
@@ -458,7 +564,7 @@ end
 local events = CreateFrame("Frame")
 Listen(events, { "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED",
     "SPELLS_CHANGED", "LEARNED_SPELL_IN_SKILL_LINE", "ACTIONBAR_SLOT_CHANGED", "ACTIONBAR_PAGE_CHANGED",
-    "UPDATE_BONUS_ACTIONBAR", "PLAYER_DEAD", "UI_ERROR_MESSAGE", "UNIT_SPELLCAST_SUCCEEDED", "UNIT_SPELLCAST_SENT",
+    "UPDATE_BONUS_ACTIONBAR", "PLAYER_EQUIPMENT_CHANGED", "PLAYER_DEAD", "UI_ERROR_MESSAGE", "UNIT_SPELLCAST_SUCCEEDED", "UNIT_SPELLCAST_SENT",
     "UNIT_SPELLCAST_FAILED", "UNIT_SPELLCAST_FAILED_QUIET", "UNIT_SPELLCAST_INTERRUPTED" })
 events:SetScript("OnEvent", P.Guard("events", function(_, event, a, b, c, ...)
     if event == "PLAYER_LOGIN" then
@@ -479,6 +585,7 @@ events:SetScript("OnEvent", P.Guard("events", function(_, event, a, b, c, ...)
     if event == "UNIT_SPELLCAST_SUCCEEDED" then
         if a ~= "player" then return end
         local name = c and SpellName(c)
+        P.NoteCast(name)
         P.LogCast(name)
         P.LogTry("C", name)
         P.FollowTry("C", name)

@@ -356,7 +356,6 @@ function F.OnEvent(event, a1, a2, a3)
             pcall(WorldFrame.HookScript, WorldFrame, "OnMouseDown", function(_, button) pcall(F.WorldMouseDown, button) end)
             pcall(WorldFrame.HookScript, WorldFrame, "OnMouseUp", function(_, button) pcall(F.WorldMouseUp, button) end)
         end
-        if C_Timer and C_Timer.NewTicker then C_Timer.NewTicker(1, function() pcall(F.Tick) end) end
     elseif event == "PLAYER_REGEN_ENABLED" then
         if F.Opt("pole") then F.GearBack() end
     elseif event == "UNIT_SPELLCAST_CHANNEL_START" then

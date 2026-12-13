@@ -90,7 +90,7 @@ ITEMS = {
   [104] = { "Green Boots", nil, 2, 31, nil, nil, nil, nil, "INVTYPE_FEET", "boots", 600, 4, nil, 2 },
   [105] = { "Linen Cloth", nil, 1, 5, nil, nil, nil, nil, "", "cloth", 13, 7, nil, 0 },
 }
-GetItemInfo = function(id) local i = ITEMS[id]; if i then return unpack(i, 1, 14) end end
+C_Item = C_Item or {}; C_Item.GetItemInfo = function(id) local i = ITEMS[id]; if i then return unpack(i, 1, 14) end end
 BAG = {
   { itemID = 101, isBound = false, isLocked = false },
   { itemID = 102, isBound = false, isLocked = false },
@@ -149,7 +149,7 @@ check("worth more on the AH starts unticked (when it sells)", classify(ahPrice=1
 check("worth more on the AH but barely sells: no AH reason", classify(ahPrice=10000) is None)
 check("vendor pays more starts unticked", classify(sellPrice=6000)[0] == "a vendor pays more")
 check("locked items can't be ticked", classify(locked=True) == ("in use", True))
-check("low skill can't be ticked", classify(skill=40) == ("needs Enchanting 50", True))
+check("a skill the game refused can't be ticked", classify(skill=40) == ("the game refused this at skill 49", True))
 check("no Enchanting can't be ticked", classify(skill=False) == ("you don't have Enchanting", True))
 opts.keep[1] = True
 check("keep list starts unticked", classify()[0] == "on your keep list")
@@ -288,7 +288,7 @@ g.DufforthTweaksHelperMenu_Toggle("gear")
 check("/dufforth gear opens the Gear view", g.DufforthTweaksHelperDB.menuTab == "Class" and g.DufforthTweaksHelperDB.classView == "gear")
 check("the Gear view has its buttons to Consumables and Macro", len([f for f in g.ALL.values() if f.kind == "Button" and f.text == "Gear"]) == 2)
 g.DufforthTweaksHelperMenu_Toggle("levellog")
-check("/dufforth levellog opens Settings on its Logs view (the log moved there, 2026-12-06)", g.DufforthTweaksHelperDB.menuTab == "Settings" and g.DufforthTweaksHelperDB.settingsView == "logs")
+check("/dufforth levellog opens Settings on its Leveling log view (the log moved to Settings, 2026-12-06)", g.DufforthTweaksHelperDB.menuTab == "Settings" and g.DufforthTweaksHelperDB.settingsView == "levellog")
 texts = [f.text for f in g.ALL.values() if isinstance(f.text, str)]
 check("the Leveling log view has its switch", any("Log my leveling" in t for t in texts))
 check("the Leveling log view says what it kept and how to read it", any("of 5000 events kept" in t for t in texts) and any("analyze_leveling_log.py" in t for t in texts))
@@ -308,11 +308,11 @@ g.DufforthTweaksHelperMenu_Toggle("disenchant"); g.DufforthTweaksHelperMenu_Togg
 check("/dth alts opens the Alts tab", g.DufforthTweaksHelperDB.menuTab == "Alts")
 shown_now = lua.eval("function(f) local p = f; while p do if rawget(p, 'shown') == false then return false end; p = rawget(p, 'parent') end; return true end")
 texts = [f.text for f in g.ALL.values() if isinstance(f.text, str) and shown_now(f)]
-check("the Alts tab has the column titles", all(t in texts for t in ("Character", "Lvl", "Rested", "Worth", "Where", "Full in")),
+check("the Alts tab has the column titles (the sorted one marked)", all(t in texts for t in ("Character", "Lvl", "Rested", "Buffs", "Mail", "Where", "Full in")) and any(t.startswith("|cffffd100Cooldowns") for t in texts),
       [t for t in texts if len(t) < 14][:30])
 check("the Alts tab lists the alt by name and level", "Testalt" in texts and "32" in texts, [t for t in texts if "Testalt" in t])
 check("the Alts tab shows the alt's rested amount", any(t.startswith("36.") and t.endswith("k") for t in texts), [t for t in texts if len(t) < 8])
-check("the Alts tab legend says what the marks mean", any("Red: full" in t for t in texts))
+check("the Alts tab has no legend line (the Rested hover says it)", not any("Red: full" in t for t in texts))
 rested_btn = [f for f in g.ALL.values() if f.kind == "Button" and f.text == "Rested"]
 check("the class tab has no Rested view any more (moved to Alts)", len(rested_btn) == 0, len(rested_btn))
 
@@ -466,10 +466,8 @@ AUTO.Toggle(); AUTO.Toggle()
 check("reopen: where you left it", de.point[4] == 40 and de.point[5] == 700, list(de.point.values()))
 
 # Another PC: no global GetItemInfo (GearQuest Forever adds it on the user's PC).
-lua.execute("OLD_GII = GetItemInfo; GetItemInfo = nil; C_Item = { GetItemInfo = OLD_GII }")
 rows = AUTO.Rows()
 check("no global GetItemInfo: the list still finds the items", len(rows) == 3, len(rows))
-lua.execute("GetItemInfo = OLD_GII; C_Item = nil")
 
 # Tooltip settings in the Disenchant tab's Settings view, saved in DufforthTweaksHelperDB.deTooltip.
 g.DufforthTweaksHelperMenu_Toggle("disenchant")

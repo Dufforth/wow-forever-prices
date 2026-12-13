@@ -72,6 +72,7 @@ function GL.BuildPanel(self, parent)
     local note = Text(panel, "GameFontNormalSmall")
     note:SetPoint("TOPLEFT", 8, -4)
     note:SetText(L["Every character's play is logged: fights, kills, quests and time. Recommend reads the logs."])
+    if DufforthTweaksHelper and DufforthTweaksHelper.OneRow then DufforthTweaksHelper.OneRow(note, panel, (tonumber((parent:GetWidth())) or 504) - 16) end
 
     local who = Text(panel, "GameFontHighlight")
     local prev = Button(panel, "<", 24, L["Previous character"], function() state.index = state.index - 1; panel.Refresh() end)
@@ -93,6 +94,7 @@ function GL.BuildPanel(self, parent)
         function() state.mode, state.offset = "fights", 0; panel.Refresh() end)
     fightsB:SetPoint("RIGHT", recommend, "LEFT", -4, 0)
     nextB:SetPoint("RIGHT", fightsB, "LEFT", -8, 0)
+    who:SetPoint("RIGHT", nextB, "LEFT", -4, 0) -- cut before the buttons; the hover names everyone
 
     -- Summary table: label + 3 windows.
     local cells = {}
@@ -129,6 +131,14 @@ function GL.BuildPanel(self, parent)
     local function Layout(top)
         local widths = { 0, 0, 0, 0 }
         for r = 1, 9 do for col = 1, 4 do widths[col] = math.max(widths[col], Width(cells[r][col])) end end
+        -- Narrow window: the row names give up the room the numbers need (cut, whole on hover).
+        local room, gap = (tonumber((panel:GetWidth())) or 504) - 16, 8
+        local over = widths[1] + widths[2] + widths[3] + widths[4] + 3 * (gap + 4) - room
+        if over > 0 then widths[1] = math.max(60, widths[1] - over) end
+        if DufforthTweaksHelper and DufforthTweaksHelper.OneRow then
+            for r = 1, 9 do DufforthTweaksHelper.OneRow(cells[r][1], panel, widths[1] + 4) end
+            DufforthTweaksHelper.OneRow(listTitle, panel, room)
+        end
         local x = 8
         for col = 1, 4 do
             for r = 1, 9 do
@@ -137,7 +147,7 @@ function GL.BuildPanel(self, parent)
                 fs:SetPoint("TOPLEFT", x, top - (r - 1) * LINE_H)
                 fs:SetWidth(widths[col] + 4)
             end
-            x = x + widths[col] + 16
+            x = x + widths[col] + gap
         end
         local y = top - 9 * LINE_H - 8
         listTitle:ClearAllPoints(); listTitle:SetPoint("TOPLEFT", 8, y)

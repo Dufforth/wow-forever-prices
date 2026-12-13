@@ -47,7 +47,7 @@ def build(spells, stances, level, shield=True, group=False, buffs=(), aoe=False)
     g.FORMS = lua.table_from([STANCE_IDS[s] for s in stances])
     g.UnitLevel = lambda unit: level
     g.BUFFS = lua.table_from([lua.table_from([b, 1e12]) for b in buffs])
-    g.IsEquippedItemType = lambda kind: shield and kind == "Shields"
+    g.SHIELD = bool(shield)
     g.IsInGroup = lambda: group
     w = g.DufforthTweaksHelperWarrior
     w.Update()

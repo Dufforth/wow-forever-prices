@@ -2,7 +2,8 @@
 Ancestral Spirit in the spam button, Earth Shock on Shift), no edits in combat, the icon, the fight log
 (shield and Flame Shock uptime, mana), the analyzer, and a played fight under the proven macro rules
 (first matching global-cooldown spell only, a castsequence step moves only when its spell is cast):
-Lightning Shield before the pull, Flame Shock once a fight, then Lightning Bolt with no gaps.
+Lightning Shield before the pull, Flame Shock once a fight, then Lightning Bolt with no gaps. The melee button
+(user's logs, 2026-12-10: from level 6 swings beat Lightning Bolt): Lightning Bolt opens, then swings and Earth Shock.
 
     python tests/addon/shaman_sim.py
 """
@@ -46,9 +47,10 @@ def check(name, ok, detail=""):
         fails.append(name)
 
 
-def setup(spells, shock=True):
+def setup(spells, shock=True, style="caster"):
     g.SPELLS = lua.table_from(spells)
     S.Options().shock = shock
+    S.Options().force = style
     S.state.body = None
     S.Update()
     return g.MACROS[S.MACRO_NAME]
@@ -91,6 +93,112 @@ g.CLASS = "WARRIOR"
 check("other classes get no shaman macro", S.Update() is False and S.state.status == "Only for shamans.")
 g.CLASS = "SHAMAN"
 
+# ---- Melee: the opening bolt, then swings and Earth Shock ----
+MELEE = """/targetenemy [noharm][dead]
+/startattack
+/cast [mod:ctrl,target=player] Healing Wave;[mod:alt] Lightning Shield
+/castsequence [nocombat,target=player] reset=300 Lightning Shield,nil
+/castsequence reset=combat Lightning Bolt,nil
+/cast Earth Shock"""
+MELEE_NO_SHIELD = """/targetenemy [noharm][dead]
+/startattack
+/cast [mod:ctrl,target=player] Healing Wave
+/castsequence reset=combat Lightning Bolt,nil
+/cast Earth Shock"""
+body = setup(LV10, style="melee")
+check("melee with Lightning Shield: the exact macro", body == MELEE, body)
+body = setup(LV4, style="melee")
+check("melee without Lightning Shield: no shield line and no Alt key", body == MELEE_NO_SHIELD, body)
+body = setup(LV20, style="melee")
+check("melee level 20: fits 255 with every line kept", len(body) <= 255 and "Lesser Healing Wave" in body and "[mod:alt]" in body
+      and body.endswith("/cast Earth Shock"), (len(body), body))
+body = setup(LV1, style="melee")
+check("melee forced before Earth Shock: still the caster macro", "/startattack" not in body and body.endswith("/cast Lightning Bolt"), body)
+
+# The numbers come from the game's own spell text (the texts in the user's saved file).
+for name in ("SpellCalc.lua", "SpellCalcLive.lua"):
+    lua.execute(source(name))
+lua.execute("""
+TEXTS = { [403] = "Casts a bolt of lightning at the target for 27 to 33 Nature damage.",
+          [8042] = "Instantly shocks the target with concussive force, causing 36 to 39 Nature damage.  It also interrupts spellcasting." }
+OLD_C_SPELL = C_Spell
+C_Spell = { GetSpellInfo = function(x)
+    if x == "Lightning Bolt" or x == 403 then return { name = "Lightning Bolt", spellID = 403, castTime = 2000 } end
+    if x == "Earth Shock" or x == 8042 then return { name = "Earth Shock", spellID = 8042, castTime = 0 } end
+end, GetSpellDescription = function(id) return TEXTS[id] end }
+""")
+got = S.SpellNumbers("Lightning Bolt"), S.SpellNumbers("Earth Shock")
+check("auto: bolt and shock values read from the spell text", abs(got[0][0] - 30) < 0.1 and got[0][1] == 2 and abs(got[1][0] - 37.5) < 0.1, got)
+check("auto: an unknown spell reads as nothing", not S.SpellNumbers("Nothing"))
+lua.execute("C_Spell = OLD_C_SPELL")
+
+# Which one by itself: your weapon and Earth Shock against Lightning Bolt, per character.
+lua.execute("""
+PLAYER_GUID, SWING, SPEED, BOLT, BOLT_CAST = "Player-1", 30, 2.0, 30, 2.0
+UnitGUID = function(u) return u == "player" and PLAYER_GUID or nil end
+UnitDamage = function() return SWING, SWING end
+UnitAttackSpeed = function() return SPEED end
+DufforthTweaksHelperShaman.SpellNumbers = function(name)
+    if name == "Lightning Bolt" then return BOLT, BOLT_CAST end
+    if name == "Earth Shock" then return 36, 0 end
+end
+""")
+
+
+def auto(spells, swing, guid="Player-1"):
+    g.SWING, g.PLAYER_GUID = swing, guid
+    return "/startattack" in setup(spells, style=None)
+
+
+check("auto: caster before Earth Shock, however strong the weapon", auto(LV1, 90) is False)
+check("auto: melee with Earth Shock and a weapon that beats the bolt", auto(LV10, 30) is True)
+check("auto: no flip when the weapon drops a little", auto(LV10, 17) is True)  # 8.5 + 6 = 14.5 against 15
+check("auto: caster when the weapon is clearly weaker", auto(LV10, 6) is False)  # 3 + 6 = 9
+check("auto: no flip back on a small rise", auto(LV10, 19) is False)  # 9.5 + 6 = 15.5
+check("auto: another character decides alone", auto(LV10, 19, "Player-2") is True and auto(LV10, 19, "Player-1") is False)
+check("auto: the first shaman keeps its choice after the other played", auto(LV10, 19, "Player-1") is False)
+lua.execute("UnitDamage = function() return nil end")
+check("auto: weapon unreadable keeps the saved choice, else melee", auto(LV10, 0, "Player-1") is False and auto(LV10, 0, "Player-3") is True)
+lua.execute("UnitDamage = function() return SWING, SWING end")
+opts = {str(o.label): o for o in lua.eval("DufforthTweaksHelperOneButton.rules.SHAMAN.options").values()}
+melee_opt, caster_opt = opts["Always the melee button"], opts["Always the caster button"]
+g.SWING, g.PLAYER_GUID = 6, "Player-1"
+setup(LV10, style=None)
+melee_opt.set(True)
+check("option: melee forced", "/startattack" in g.MACROS[S.MACRO_NAME] and melee_opt.get() is True and not caster_opt.get())
+g.SWING = 60
+caster_opt.set(True)
+check("option: caster forced, and melee unticked", "/startattack" not in g.MACROS[S.MACRO_NAME] and caster_opt.get() is True and not melee_opt.get())
+caster_opt.set(False)
+check("option: both off is automatic again", "/startattack" in g.MACROS[S.MACRO_NAME] and S.Options().force is None)
+g.COMBAT = True
+melee_opt.set(True)
+g.COMBAT = False
+S.Update()
+check("option: changed in a fight, written after it", "/startattack" in g.MACROS[S.MACRO_NAME])
+
+# The icon, the prompts and the modifier keys of the melee button.
+setup(LV10, style="melee")
+mf = lambda combat=True: lua.table_from({"known": S.state.known, "stance": 0, "inCombat": combat, "inGroup": False})
+W.sequences = lua.table()
+ready = lambda n: True
+check("melee icon: the shield out of combat", S.Pick(mf(False), ready, 0)[0] == "Lightning Shield", S.Pick(mf(False), ready, 0))
+check("melee icon: the bolt opens the fight", S.Pick(mf(), ready, 0)[0] == "Lightning Bolt")
+W.SequenceCast(S.MacroLines(), mf(), "Lightning Bolt", "C", 0, S.OFF_GCD)
+check("melee icon: then Earth Shock", S.Pick(mf(), ready, 0)[0] == "Earth Shock")
+pick = S.Pick(mf(), lambda n: False, 0)
+check("melee icon: Earth Shock cooling says the press only swings", pick[0] == "Earth Shock" and pick[1] is False and "auto-attacks" in pick[2], pick)
+lua.execute("C_Spell = C_Spell or {}; C_Spell.IsSpellUsable = function() return true end")
+g.NOW = 500
+S.NoteCast("Earth Shock")
+g.NOW = 503
+cooling = S.SpellReady("Earth Shock")
+g.NOW = 506.5
+check("Earth Shock is not ready for 6 s after its cast, then ready", cooling is False and S.SpellReady("Earth Shock") is True, cooling)
+check("melee prompt: no 'hold Shift' when Shift is not in the macro", S.OwnKeyPrompt(mf(), ready, True, 90, True) is None, S.OwnKeyPrompt(mf(), ready, True, 90, True))
+check("melee prompt: heal on Ctrl and shield on Alt still asked", S.OwnKeyPrompt(mf(), ready, False, 30, True)[0] == "Healing Wave"
+      and S.OwnKeyPrompt(mf(), ready, False, 90, False)[0] == "Lightning Shield")
+
 # ---- The icon follows the button ----
 setup(LV10)
 
@@ -116,9 +224,10 @@ check("prompt: nothing when all is well", S.OwnKeyPrompt(f, lambda n: True, Fals
 # ---- The fight log ----
 lua.execute("""
 SHIELD_ON, FLAME_ON, MANA, MAXMANA = true, false, 200, 400
-UnitAura = function(unit, i, filter)
-    if unit == "player" and SHIELD_ON and i == 1 then return "Lightning Shield" end
-    if unit == "target" and FLAME_ON and i == 1 then return "Flame Shock" end
+C_UnitAuras = C_UnitAuras or {}
+C_UnitAuras.GetAuraDataByIndex = function(unit, i, filter)
+    if unit == "player" and SHIELD_ON and i == 1 then return { name = "Lightning Shield" } end
+    if unit == "target" and FLAME_ON and i == 1 then return { name = "Flame Shock" } end
 end
 UnitPower = function() return MANA end
 UnitPowerMax = function() return MAXMANA end
@@ -147,6 +256,7 @@ check("fight log: error counted", f1.errors["Not enough mana"] == 1)
 
 # ---- A played fight under the macro rules ----
 GCD, COSTS, CAST = 1.5, {"Lightning Shield": 45, "Flame Shock": 55, "Lightning Bolt": 30}, {"Lightning Bolt": 2.5}
+CD = {"Earth Shock": 6.0}
 
 
 class Fight:
@@ -157,6 +267,7 @@ class Fight:
         self.sequences, self.casts, self.refused = {}, {}, {}
         self.in_combat = False
         self.cast_times = []
+        self.ready_at = {}
 
     def clause(self, text, mods=()):
         for c in text.split(";"):
@@ -178,11 +289,14 @@ class Fight:
         cost = COSTS.get(spell, 0)
         if self.mana < cost:
             return self.refuse("mana")
+        if self.t < self.ready_at.get(spell, 0):
+            return self.refuse("cooldown")
+        self.ready_at[spell] = self.t + CD.get(spell, 0)
         self.mana -= cost
         self.busy_until = self.t + max(GCD, CAST.get(spell, 0))
         self.casts[spell] = self.casts.get(spell, 0) + 1
         self.cast_times.append((round(self.t, 1), spell))
-        if spell in ("Flame Shock", "Lightning Bolt"):
+        if spell in ("Flame Shock", "Lightning Bolt", "Earth Shock"):
             self.in_combat = True
         return True
 
@@ -229,6 +343,22 @@ long = Fight(body, 60).run()
 print(f"info: 60 s fight: casts {long.casts}, refused {long.refused}, mana left {long.mana}")
 nofs = Fight(setup(LV10, shock=False), 20).run()
 check("Flame Shock off: only Bolts after the shield", "Flame Shock" not in nofs.casts and nofs.casts.get("Lightning Bolt", 0) >= 6, nofs.casts)
+
+# The same fight with the melee button: shield, one bolt, Earth Shock each 6 s; swings fill the rest.
+body = setup(LV10, style="melee")
+m = Fight(body, 20).run()
+check("melee fight: shield, then one bolt, then Earth Shock", [s for _, s in m.cast_times][:3] == ["Lightning Shield", "Lightning Bolt", "Earth Shock"], m.cast_times)
+check("melee fight: the bolt only opens", m.casts["Lightning Bolt"] == 1 and m.casts["Earth Shock"] >= 3, m.casts)
+shocks = [t for t, s in m.cast_times if s == "Earth Shock"]
+check("melee fight: Earth Shock as soon as it is ready", max(b - a for a, b in zip(shocks, shocks[1:])) <= 6.5, shocks)
+for key, spell in (("ctrl", "Healing Wave"), ("alt", "Lightning Shield")):
+    k = Fight(body, 0)
+    k.press((key,))
+    check(f"melee, out of combat: {key} casts {spell} only, the shield line does not step", [s for _, s in k.cast_times] == [spell] and not k.sequences, (k.cast_times, k.sequences))
+    k = Fight(body, 0)
+    k.in_combat = True
+    k.press((key,))
+    check(f"melee, in a fight: {key} casts {spell} only", [s for _, s in k.cast_times] == [spell], k.cast_times)
 
 # ---- The analyzer reads a saved fight log ----
 ROOT = os.path.dirname(os.path.dirname(HERE))

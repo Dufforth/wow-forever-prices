@@ -90,6 +90,14 @@ local function BuildFeatures(page)
     end
     y = Check(page, y, L["Minimap button"], L["Shows or hides the minimap button. If hidden, type /dufforth."],
         function() return K.MinimapShown() end, function(on) K.SetMinimapShown(on) end)
+    local hh = DufforthTweaksHelperHealthHint
+    if hh and hh.TIPS then -- the two limits of the health hints (HealthHint.lua)
+        local function percent(v) return v .. "%" end
+        y = Stepper(page, y, L["Heal hint: your health under"], hh.TIPS.heal, hh.HealLimit,
+            function(v) S.Set("healHintLimit", v); hh.Limits() end, hh.LIMIT_MIN, hh.LIMIT_MAX, 5, percent)
+        y = Stepper(page, y, L["Finisher hint: enemy health under"], hh.TIPS.finish, hh.FinishLimit,
+            function(v) S.Set("finishHintLimit", v); hh.Limits() end, hh.LIMIT_MIN, hh.LIMIT_MAX, 5, percent)
+    end
 end
 
 -- ---- Look ----
@@ -178,8 +186,11 @@ local function BuildLevelLog(page, y)
         Text(60):SetText(L["|cffff5555The leveling log didn't load.|r Exit the game completely and start it again: a /reload doesn't load files that are new to an addon."])
         return y
     end
-    Text(84):SetText(L["Saves what you do while leveling, for this character: quests, level ups, hearth, flights, deaths, vendors and trainers, zones, the guide's steps (done, skipped, back), idle and AFK time, and XP from kills, quests and rested. It never shows in chat.\nThe game writes it on /reload or logout. To read it, run |cffffd100tools/analyze_leveling_log.py|r on your game folder: it shows where the guide loses time and what to fix."])
-    local summary = Text(44)
+    local about = Text(34)
+    about:SetText(L["Saves what you do while leveling, for this character: quests, level ups, hearth, flights, deaths, vendors and trainers, zones, the guide's steps (done, skipped, back), idle and AFK time, and XP from kills, quests and rested. It never shows in chat.\nThe game writes it on /reload or logout. To read it, run |cffffd100tools/analyze_leveling_log.py|r on your game folder: it shows where the guide loses time and what to fix."])
+    DufforthTweaksHelper.OneRow(about, page, K.PAGE_WIDTH - 34)
+    local summary = Text(34)
+    DufforthTweaksHelper.OneRow(summary, page, K.PAGE_WIDTH - 34)
     refreshers[#refreshers + 1] = function()
         local s = log.Summary()
         summary:SetText(string.format(L["%d of %d events kept, covering %.1f hours.\nDeaths %d, steps skipped by hand %d, quests taken off the guide %d."],
@@ -197,8 +208,10 @@ local function GameplayLog()
     return (ns and ns.GameplayLog) or DufforthTweaksHelperGameplayLog
 end
 
+local function BuildLeveling(page) BuildLevelLog(page, -4) end
+
 local function BuildLogs(page)
-    local y = BuildLevelLog(page, -4)
+    local y = 0
     local gl = GameplayLog()
     local hasNew = gl and type(gl.BuildPanel) == "function"
     -- A container for the gameplay log panel (every class's fights).
@@ -220,7 +233,8 @@ local VIEWS = {
     { key = "features", label = L["Features"], build = BuildFeatures, tip = L["On or off for each feature."] },
     { key = "look", label = L["Look"], build = BuildLook, tip = L["Window size, opacity, text size and icons."] },
     { key = "tabs", label = L["Tabs"], build = BuildTabs, tip = L["Show, hide and reorder the tabs."] },
-    { key = "logs", label = L["Logs"], build = BuildLogs, tip = L["The leveling log and the fight or gameplay log."] },
+    { key = "levellog", label = L["Leveling log"], build = BuildLeveling, tip = L["What was saved while leveling."] },
+    { key = "logs", label = L["Logs"], build = BuildLogs, tip = L["The fight or gameplay log of every character."] },
 }
 
 -- Sections other modules registered (Settings.lua), plus the ones that announce themselves with a BuildSettings
@@ -259,13 +273,26 @@ function K.BuildSettings(page)
     for _, v in ipairs(VIEWS) do views[#views + 1] = v end
     for _, v in ipairs(ExtraViews()) do views[#views + 1] = v end
     -- Buttons share the strip: narrower when sections were added, so they stay inside the window.
-    local width = math.max(44, math.min(76, math.floor((K.PAGE_WIDTH - 12) / #views) - 4))
+    -- As wide as their names; when they don't all fit they shrink together and a cut name shows whole on hover.
+    local made, total = {}, 0
+    for i, v in ipairs(views) do
+        local b = K.Flat(page, v.label, 60, 20)
+        local fs = b:GetFontString()
+        local w = fs and fs.GetUnboundedStringWidth and tonumber((fs:GetUnboundedStringWidth())) or #v.label * 6
+        made[i] = { b = b, natural = math.ceil(w) + 14 }
+        total = total + made[i].natural
+    end
+    local avail = K.PAGE_WIDTH - 12 - 4 * (#views - 1)
+    local scale = total > avail and avail / total or 1
     local buttons, x = {}, 6
-    for _, v in ipairs(views) do
-        local b = K.Flat(page, v.label, width, 20)
+    for i, v in ipairs(views) do
+        local b, width = made[i].b, math.floor(made[i].natural * scale)
+        local fs = b:GetFontString()
+        if fs and scale < 1 then fs:SetWidth(width - 4); if fs.SetWordWrap then fs:SetWordWrap(false) end end
+        b:SetWidth(width)
         b:SetPoint("TOPLEFT", x, -2); x = x + width + 4
         b:SetScript("OnClick", function() ShowView(v.key) end)
-        b:SetScript("OnEnter", function(self) K.ShowTip(self, v.tip) end)
+        b:SetScript("OnEnter", function(self) K.ShowTip(self, v.label .. "\n" .. v.tip) end)
         b:SetScript("OnLeave", function() GameTooltip:Hide() end)
         buttons[v.key] = b
         local frame = CreateFrame("Frame", nil, page)

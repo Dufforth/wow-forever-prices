@@ -87,6 +87,25 @@ end
 
 -- A scroll arrow drawn with the game's own textures: the game's fonts have no ▲ or ▼, so text
 -- arrows show as empty squares. direction: "up" or "down".
+-- One fixed row: the text is cut at `width` and shows whole on hover (user: nothing overlaps or leaves its box).
+function DufforthTweaksHelper.OneRow(fs, parent, width)
+    fs:SetWidth(width)
+    if fs.SetWordWrap then fs:SetWordWrap(false) end
+    if rawget(fs, "dthHover") or not CreateFrame then return end
+    local hover = CreateFrame("Frame", nil, parent)
+    hover:SetAllPoints(fs)
+    hover:EnableMouse(true)
+    hover:SetScript("OnEnter", function(self)
+        local text = fs:GetText()
+        if not GameTooltip or not text or text == "" then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText(text, 1, 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    hover:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    fs.dthHover = hover
+end
+
 function DufforthTweaksHelper.ArrowButton(parent, direction, onClick)
     local button = CreateFrame("Button", nil, parent)
     button:SetSize(22, 22)

@@ -22,7 +22,7 @@ ITEMS = {
   [5] = { "Green Shirt", nil, 2, 30, nil, nil, nil, nil, "INVTYPE_BODY", nil, nil, 4 },
   [6] = { "Linen Cloth", nil, 1, 5, nil, nil, nil, nil, "", nil, nil, 7 },
 }
-GetItemInfo = function(id) local i = ITEMS[id]; if i then return unpack(i, 1, 12) end end
+C_Item = C_Item or {}; C_Item.GetItemInfo = function(id) local i = ITEMS[id]; if i then return unpack(i, 1, 12) end end
 HOOKS = {}
 local function tooltip(name)
   local t = { lines = {} }
@@ -73,10 +73,16 @@ lua.execute("DufforthTweaksHelperNoDE = { [11287] = true }")
 wand = item(2, 15, 2, "INVTYPE_RANGEDRIGHT"); wand.id = 11287
 check("flagged items like Lesser Magic Wand can't be disenchanted", DE.Outcomes(wand) is None)
 lua.execute("DufforthTweaksHelperNoDE = nil")
-check("skill: level 15 needs 1", DE.SkillNeeded(item(2, 15, 4)) == 1)
-check("skill: level 30 needs 50", DE.SkillNeeded(item(2, 30, 4)) == 50)
-check("skill: rare level 20 needs 25", DE.SkillNeeded(item(3, 20, 2)) == 25)
-check("skill: epic 60 needs 200", DE.SkillNeeded(item(4, 60, 4)) == 200)
+# Forever has no Classic skill brackets (user, 2026-12-09: Enchanting 60 disenchants Guardian Belts, Classic says 75):
+# nothing is blocked until the game itself refuses an item at some skill.
+check("skill: no refusal recorded, nothing is blocked", DE.SkillNeeded(item(2, 30, 4), 60) is None and DE.SkillNeeded(item(4, 60, 4), 1) is None)
+DE.RecordRefusal(item(2, 40, 4), 60)
+check("skill: refused level 40 at skill 60 -> a level 40 item needs 61 or more at skill 60", DE.SkillNeeded(item(2, 40, 4), 60) == 61)
+check("skill: a higher level is blocked too, a lower level is not", DE.SkillNeeded(item(2, 45, 4), 50) == 61 and DE.SkillNeeded(item(2, 39, 4), 60) is None)
+check("skill: a higher skill than the refusal is not blocked", DE.SkillNeeded(item(2, 40, 4), 61) is None)
+check("skill: the user's Guardian Belt (level 30) at Enchanting 60 is not blocked", DE.SkillNeeded(item(2, 30, 4), 60) is None)
+check("refusals are kept in the saved variables", g.DufforthTweaksHelperDB.deRefusals[60] == 40)
+g.DufforthTweaksHelperDB.deRefusals = lua.table()
 
 market = "forever.normal.horde.us"
 shipped = g.DufforthTweaksHelperPrices
@@ -118,12 +124,12 @@ check("Shift held: details, no hint", texts == ["Best: Disenchant", "  Disenchan
 
 # Without the skill: disenchanting isn't your option, but it's still worth knowing.
 texts, lines, advice = tip(helm, skill=False)
-check("no Enchanting, nothing else: verdict says the skill it needs", texts[0] == "Best: Disenchant (Enchanting 50)" and advice.key == "de", texts)
-check("no Enchanting: detail line notes the skill", "  Disenchant (needs Enchanting 50)" in texts, texts)
+check("no Enchanting, nothing else: verdict says the skill it needs", texts[0] == "Best: Disenchant (needs Enchanting)" and advice.key == "de", texts)
+check("no Enchanting: detail line notes the skill", "  Disenchant (needs Enchanting)" in texts, texts)
 low = item(2, 15, 4)
 shipped[market][10940] = 100; shipped[market][10938] = 300
 texts, _, _ = tip(low, skill=False)
-check("no Enchanting at all, even for level 1 items", texts[0] == "Best: Disenchant (Enchanting 1)", texts)
+check("no Enchanting at all, even for level 1 items", texts[0] == "Best: Disenchant (needs Enchanting)", texts)
 
 rich = item(2, 30, 4); rich.id = 7; rich.sellPrice = 50
 shipped[market][7] = 100000
@@ -131,6 +137,7 @@ texts, lines, advice = tip(rich)
 check("sells for more on the AH: gold verdict with the price after the cut", advice.key == "ah" and texts[0] == "Best: Auction house"
       and "9g" in right(lines, 1) and "50s" in right(lines, 1) and lines[1][3] == 1 and lines[1][5] == 0, texts)
 check("details: auction, vendor and disenchant, aligned prices", texts[1:] == ["  Auction house (after 5% cut)", "  Vendor", "  Disenchant (average)"], texts)
+DE.RecordRefusal(rich, 10)
 texts, _, _ = tip(rich, skill=10)
 check("lacking the skill and disenchant isn't best: no disenchant line", "  Disenchant (average)" not in texts and not any("needs Enchanting" in t for t in texts), texts)
 rich.sellPrice = 999999
@@ -180,8 +187,8 @@ GT.id = 6
 g.HOOKS["GameTooltip:OnTooltipSetItem"](GT)
 check("cloth without a price: tooltip untouched", len(GT.lines) == 0)
 
-# Another PC: Forever has no global GetItemInfo (another addon, GearQuest Forever, adds it on the user's PC).
-lua.execute("OLD_GII = GetItemInfo; GetItemInfo = nil; C_Item = { GetItemInfo = OLD_GII, RequestLoadItemDataByID = function(id) REQUESTED = id end }")
+# Forever has only C_Item.GetItemInfo (a global one exists only when another addon adds it).
+lua.execute("C_Item.RequestLoadItemDataByID = function(id) REQUESTED = id end")
 g.HOOKS["GameTooltip:OnTooltipCleared"](GT)
 GT.lines = lua.table(); GT.id = 1
 g.HOOKS["GameTooltip:OnTooltipSetItem"](GT)
@@ -190,11 +197,12 @@ g.HOOKS["GameTooltip:OnTooltipCleared"](GT)
 GT.lines = lua.table(); GT.id = 4242
 g.HOOKS["GameTooltip:OnTooltipSetItem"](GT)
 check("item not cached yet: asks the game to load it", g.REQUESTED == 4242 and len(GT.lines) == 0)
-lua.execute("GetItemInfo = nil; C_Item = nil")
 g.HOOKS["GameTooltip:OnTooltipCleared"](GT)
 GT.lines = lua.table(); GT.id = 1
+lua.execute("SAVED_C_ITEM = C_Item; C_Item = nil")
 ok = lua.eval("function(f, t) return (pcall(f, t)) end")(g.HOOKS["GameTooltip:OnTooltipSetItem"], GT)
 check("no item API at all: no error, no lines", ok and len(GT.lines) == 0)
+lua.execute("C_Item = SAVED_C_ITEM")
 lua.execute("GetItemInfo = OLD_GII")
 
 # Settings in DufforthTweaksHelperDB.deTooltip.

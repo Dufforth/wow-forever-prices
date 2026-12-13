@@ -41,7 +41,7 @@ def runtime():
     [lua.execute(source(_p)) for _p in names("Warrior.lua")]
     lua.execute(source("Druid.lua"))
     g = lua.globals()
-    g.GetSpellInfo = lambda i: NAMES.get(i)
+    g.C_Spell.GetSpellName = lambda i: NAMES.get(i)
     return lua, g, g.DufforthTweaksHelperDruid
 
 

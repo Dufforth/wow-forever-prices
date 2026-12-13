@@ -121,9 +121,10 @@ end
 -- Who can disenchant the crafted item: "self", "mail" (an enchanter you send it to), or nil when nobody you can
 -- reach can: it binds when picked up and this character lacks the Enchanting skill.
 function Crafting.Disenchanter(result, professions)
-    local need = DufforthTweaksHelperDE.SkillNeeded({ id = result.product, quality = result.quality, level = result.level, classID = result.class })
     local skill = professions and professions.Enchanting
-    if skill and need and skill >= need then return "self" end
+    -- Any Enchanting may try it; only an item level the game refused at this skill is out (Forever has no Classic brackets).
+    local need = type(skill) == "number" and DufforthTweaksHelperDE.SkillNeeded({ id = result.product, quality = result.quality, level = result.level, classID = result.class }, skill)
+    if type(skill) == "number" and skill >= (need or 1) then return "self" end
     if not (DufforthTweaksHelperBoP or {})[result.product] then return "mail" end
 end
 
@@ -179,6 +180,8 @@ function Crafting.SaveSelf()
     local key = Crafting.Key()
     local saved = DB().chars[key] or {}
     DB().chars[key] = saved
+    -- An empty list is the skill list not loaded yet: keep what was saved.
+    if next(professions) == nil and saved.professions and next(saved.professions) then return end
     local name
     if DufforthTweaksHelperRested and DufforthTweaksHelperRested.Key then name = select(2, DufforthTweaksHelperRested.Key()) end
     saved.name = name or (UnitName and UnitName("player")) or saved.name
@@ -252,8 +255,13 @@ end
 -- yet when it can be traded) or nil (Bind on Pickup and nobody that can reach it has the skill).
 -- Second value: the disenchanting character; third: the skill needed.
 local function PickDisenchanter(chars, crafter, result)
-    local need = DufforthTweaksHelperDE.SkillNeeded({ id = result.product, quality = result.quality, level = result.level, classID = result.class }) or 0
-    local function can(c) local r = c.professions.Enchanting; return type(r) == "number" and r >= need end
+    local item = { id = result.product, quality = result.quality, level = result.level, classID = result.class }
+    -- Any character with Enchanting may try it; one the game refused at that character's skill is out.
+    local function can(c)
+        local r = c.professions.Enchanting
+        return type(r) == "number" and r >= (DufforthTweaksHelperDE.SkillNeeded(item, r) or 1)
+    end
+    local need = 1
     if can(crafter.char) then return "self", crafter.char, need end
     if (DufforthTweaksHelperBoP or {})[result.product] then return nil, nil, need end
     local best
@@ -387,9 +395,11 @@ function Crafting.ScanOpenProfession()
             local info = C_TradeSkillUI.GetRecipeInfo and C_TradeSkillUI.GetRecipeInfo(id)
             if not info or info.learned then known.spells[id] = true; found = found + 1 end
         end
-        if not profession and C_TradeSkillUI.GetTradeSkillLine then
-            local _, name = C_TradeSkillUI.GetTradeSkillLine()
-            profession = name
+        if not profession and C_TradeSkillUI.GetBaseProfessionInfo then
+            -- Forever: the open window's profession (C_TradeSkillUI.GetTradeSkillLine does not exist).
+            local ok, info = pcall(C_TradeSkillUI.GetBaseProfessionInfo)
+            local name = ok and type(info) == "table" and info.professionName or nil
+            if type(name) == "string" and not (issecretvalue and issecretvalue(name)) and name ~= "" then profession = name end
         end
     end
     -- Enchanting uses the older Craft window on Classic clients.

@@ -99,6 +99,8 @@ function W.OwnKeyPrompt(facts, ready)
     -- Execute: only when the button doesn't have it (with Mortal Strike, Bloodthirst or Whirlwind).
     local big = facts.stance == S.BATTLE and S.BigAttack(facts.known, S.BATTLE) or facts.stance == S.BERSERKER and S.BigAttack(facts.known, S.BERSERKER)
     if facts.known["Execute"] and big and ready("Execute") then return "Execute" end
+    -- Overpower: Shift on the button (Battle Stance only), ready right after a dodge.
+    if facts.stance == S.BATTLE and big and facts.known["Overpower"] and ready("Overpower") then return "Overpower" end
 end
 
 -- ---- Following the button's castsequence (what the next press really does) ----
@@ -139,7 +141,8 @@ local function ConditionsMet(list, facts)
                 if tonumber(number) == facts.stance then met = true end
             end
         end
-        if no == "no" then met = not met end
+        local tested = name == "combat" or name == "group" or name == "mod" or name == "modifier" or name == "form" or name == "stance"
+        if no == "no" and tested then met = not met end -- unknown ones ("nodead", "harm") count as met either way
         if not met then return false end
     end
     return true
@@ -197,12 +200,20 @@ function W.SequenceNext(text, now)
 end
 
 -- The macro's /cast and /castsequence lines: { kind = "cast"|"castsequence", args = "..." }.
+-- The same text gives the same list (kept for the last few texts; callers only read it): the icon and the fight log
+-- ask 10 times a second and parsing it again each time was most of their garbage.
+local parsedOf, parsedCount = {}, 0
 function W.ParseMacro(body)
+    body = body or ""
+    local hit = parsedOf[body]
+    if hit then return hit end
     local lines = {}
-    for line in string.gmatch((body or "") .. "\n", "([^\n]*)\n") do
+    for line in string.gmatch(body .. "\n", "([^\n]*)\n") do
         local command, args = string.match(Trim(line), "^/(%a+)%s+(.+)$")
         if command == "cast" or command == "castsequence" then lines[#lines + 1] = { kind = command, args = args } end
     end
+    if parsedCount >= 16 then parsedOf, parsedCount = {}, 0 end
+    parsedOf[body], parsedCount = lines, parsedCount + 1
     return lines
 end
 

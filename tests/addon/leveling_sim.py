@@ -35,7 +35,7 @@ end
 time = function() return 1000 end
 SlashCmdList = {}
 DEFAULT_CHAT_FRAME = { AddMessage = function() end }
-GetItemInfo = function() end
+C_Item = C_Item or {}; C_Item.GetItemInfo = function() end
 EVENTS = {}
 function CreateFrame()
   local f = {}
@@ -48,8 +48,10 @@ UnitName = function() return "Duff" end
 FACTION = "Horde"
 UnitFactionGroup = function() return FACTION end
 SKILLS = { { "Tailoring", false, false, 40, 0, 0, 75 } }
-GetNumSkillLines = function() return #SKILLS end
-GetSkillLineInfo = function(i) return unpack(SKILLS[i]) end
+-- Forever lists professions with GetProfessions / GetProfessionInfo(index) -> name, icon, rank, max, abilities, offset, skillLine, modifier.
+SKILLAPI = { list = function() local t = {} for i = 1, #SKILLS do t[i] = i end return unpack(t) end,
+  info = function(i) local k = SKILLS[i]; return k[1], nil, k[4], k[7], 0, 0, 0, 0 end }
+GetProfessions, GetProfessionInfo = SKILLAPI.list, SKILLAPI.info
 """
 
 # Tailoring (profession 2). Materials: 1 Cloth (AH 10c), 2 Thread (vendor 5c), 3 Dye (AH 100c).
@@ -362,7 +364,7 @@ lua.execute("DufforthTweaksHelperLevelRecipes = KEEP; PRICES[805], SOLD[805] = n
 # Intermediate crafts (user, 2026-12-06: "craft until the craft is gray, green only if take less than 5 sec ... gray only if
 # the saving is a lot or I get more gold back"). Material "Mat" (product 7): 2 Cloth = 20c a craft, yellow 30, gray 50, green 40.
 lua.execute("""CAST = {}
-GetSpellInfo = function(id) return "n", nil, nil, nil, nil, nil, CAST[id] end
+C_Spell = C_Spell or {}; C_Spell.GetSpellInfo = function(id) return { name = "n", castTime = CAST[id] } end
 KEEP, KP, KS = DufforthTweaksHelperLevelRecipes, PRICES, SOLD
 PRICES = { [1] = 10, [7] = 5000 }; SOLD = { [7] = { 7000 } }
 DufforthTweaksHelperLevelRecipes = {
@@ -421,11 +423,11 @@ lua.eval("PLAN(40, 60, { unlearned = true, resale = false })")
 check("plan: a grey material with a small saving is bought, and the step says so",
       lua.eval("#P.steps") == 1 and lua.eval("P.steps[1].buy[7].why") == "small", lua.eval("#P.steps"))
 check("plan: the shopping list keeps the bought material", lua.eval("DufforthTweaksHelperLeveling.ShoppingList(P)[1].id") == 7)
-lua.execute("DufforthTweaksHelperLevelRecipes, PRICES, SOLD, GetSpellInfo = KEEP, KP, KS, nil")
+lua.execute("DufforthTweaksHelperLevelRecipes, PRICES, SOLD = KEEP, KP, KS")
 
 # Speed: crafting time counts, and green points that take long are avoided (user, 2026-12-06).
 lua.execute("""CAST = {}
-GetSpellInfo = function(id) return "n", nil, nil, nil, nil, nil, CAST[id] end
+C_Spell = C_Spell or {}; C_Spell.GetSpellInfo = function(id) return { name = "n", castTime = CAST[id] } end
 KEEP, KP, KS = DufforthTweaksHelperLevelRecipes, PRICES, SOLD
 PRICES = { [1] = 10 }; SOLD = {}
 DufforthTweaksHelperLevelRecipes = {
@@ -446,7 +448,7 @@ lua.execute("CAST[92] = 5000")
 slow = lua.eval("PLAN(1, 50, { unlearned = true, resale = false })")
 slow_to = lua.eval("P.steps[1].to")
 check("speed: a green recipe that takes long per point is left sooner than a quick one", slow_to < fast_to and slow_to <= 45, (fast, slow))
-lua.execute("DufforthTweaksHelperLevelRecipes, PRICES, SOLD, GetSpellInfo = KEEP, KP, KS, nil")
+lua.execute("DufforthTweaksHelperLevelRecipes, PRICES, SOLD = KEEP, KP, KS")
 
 # Making on the way what later steps would buy (user, 2026-12-06: "why im not using light leather craft ... a -9 copper loss and
 # that gives me leveling ... i will use light leather in the next recipes"). Light: 10c, vendor 1c (net -9c), makes item 7.
@@ -509,7 +511,7 @@ PROFS = { [7] = { "Schneiderei", nil, 87, 150, 0, 0, 197, 0 }, [5] = { "Cooking"
 GetProfessionInfo = function(i) return unpack(PROFS[i], 1, 8) end""")
 check("reads every profession slot, even after an empty one, and matches by skill line",
       lua.eval("DufforthTweaksHelperLeveling.ReadProfessions().Tailoring.rank") == 87 and lua.eval("DufforthTweaksHelperLeveling.ReadProfessions().Tailoring.max") == 150)
-lua.execute("GetProfessions = nil")
+lua.execute("GetProfessions, GetProfessionInfo = SKILLAPI.list, SKILLAPI.info")
 check("profession windows (and Enchanting's craft window) are watched", lua.eval('EVENTS.TRADE_SKILL_SHOW and EVENTS.CRAFT_SHOW') is True)
 
 # Real data: the generated file loads and plans every profession without errors.
@@ -649,15 +651,15 @@ check("UI: hovering a material row says per craft, crafts and bags", "a craft x"
 ui_lua.execute("""
 SHARED = nil
 for _, f in ipairs(ROWS()) do if f.row.part then SHARED = SHARED or f.row.part.id end end
-GetItemCount = function(id) if id == SHARED then return 1000000 end return 0 end
+C_Item = C_Item or {}; C_Item.GetItemCount = function(id) if id == SHARED then return 1000000 end return 0 end
 DufforthTweaksHelperLeveling.Refresh()
 """)
 shared = [r.row for r in ui_lua.eval("ROWS()").values() if r.row.part and r.row.part.id == ui_lua.eval("SHARED")]
 check("UI: with plenty in your bags every step shows it has enough", all(r.have == r.need for r in shared) and "|cff40c040" in ui_lua.eval("ROWS()[2]").detail.text)
-ui_lua.execute("GetItemCount = function(id) if id == SHARED then return 5 end return 0 end; DufforthTweaksHelperLeveling.Refresh()")
+ui_lua.execute("C_Item = C_Item or {}; C_Item.GetItemCount = function(id) if id == SHARED then return 5 end return 0 end; DufforthTweaksHelperLeveling.Refresh()")
 rows_all = [r.row for r in ui_lua.eval("ROWS()").values() if r.row.part and r.row.part.id == ui_lua.eval("SHARED")]
 check("UI: a few in your bags count for the first step only", rows_all[0].have == min(5, rows_all[0].need) and sum(r.have for r in rows_all) <= 5)
-ui_lua.execute("GetItemCount = function() return 0 end; DufforthTweaksHelperLeveling.Refresh()")
+ui_lua.execute("C_Item = C_Item or {}; C_Item.GetItemCount = function() return 0 end; DufforthTweaksHelperLeveling.Refresh()")
 print("     material row:", second.name.text, "|", second.sub.text, "|", second.cost.text, "|", second.detail.text)
 
 # The shopping list is a view in the tab, not chat lines.
@@ -737,7 +739,7 @@ for _, t in ipairs(DufforthTweaksHelperLeveling.ShoppingList(DufforthTweaksHelpe
   SHOP[#SHOP + 1] = t.id
 end
 GetMerchantNumItems = function() return #SHOP end
-GetMerchantItemInfo = function(i) return "x", 1, 1, 1, -1, true, true, false end
+C_MerchantFrame = { GetItemInfo = function(i) return { name = "x", texture = 1, price = 1, stackCount = 1, numAvailable = -1, isPurchasable = true, isUsable = true, hasExtendedCost = false } end }
 GetMerchantItemID = function(i) return SHOP[i] end
 GetMerchantItemMaxStack = function() return 20 end
 BuyMerchantItem = function(i, n) BOUGHT[#BOUGHT + 1] = { i, n or 1 } end
@@ -799,10 +801,10 @@ other = search_rows[0]
 other.scripts.OnClick(other)
 check("auction: clicking the row itself searches it too", int(ui_lua.eval("#SELECTED")) == 2)
 ui_lua.execute("C_AuctionHouse.GetItemKeyInfo = function() return nil end; AuctionHouseFrame.SearchBar = { SetSearchText = function(self, t) self.text = t end, StartSearch = function(self) SEARCHED[#SEARCHED + 1] = self.text end }")
-ui_lua.execute("GetItemInfo = function(id) return 'Name ' .. id end")
+ui_lua.execute("C_Item = C_Item or {}; C_Item.GetItemNameByID = function(id) return 'Name ' .. id end")
 other.rowButton.scripts.OnClick(other.rowButton)
 check("auction: an item the AH doesn't know yet falls back to its name", str(ui_lua.eval("SEARCHED[#SEARCHED]")).startswith("Name "))
-ui_lua.execute("GetItemInfo = function() end")
+ui_lua.execute("C_Item.GetItemNameByID = function() end")
 other.rowButton.scripts.OnClick(other.rowButton)
 check("auction: an item still loading says to click again", "still loading" in ui_lua.eval("TEXTS()"))
 ui_lua.execute("EVENT('AUCTION_HOUSE_CLOSED')")
@@ -815,17 +817,20 @@ DufforthTweaksHelperLeveling.Refresh()
 STEP = DufforthTweaksHelperLeveling.Current().plan.steps[1]
 DufforthTweaksHelperCrafting.Known().spells[STEP.recipe[1]] = true
 AVAILABLE = 3
-GetTradeSkillLine = function() return "Tailoring" end
-GetNumTradeSkills = function() return 2 end
-GetTradeSkillInfo = function(i) if i == 1 then return "Cloth", "header", 0 end return STEP.recipe[9], "optimal", AVAILABLE end
-GetTradeSkillRecipeLink = function(i) return "|Henchant:" .. STEP.recipe[1] .. "|h[x]|h" end
-DoTradeSkill = function(i, n) CRAFTED[#CRAFTED + 1] = { i, n } end
+-- Forever's profession window: the window's profession, its recipe ids, each recipe's info, and CraftRecipe(recipeID, count).
+WINDOW = "Tailoring"
+C_TradeSkillUI = {
+  GetBaseProfessionInfo = function() return { professionName = WINDOW } end,
+  GetAllRecipeIDs = function() return { STEP.recipe[1] } end,
+  GetRecipeInfo = function(id) return { learned = true, numAvailable = AVAILABLE, name = STEP.recipe[9] } end,
+  CraftRecipe = function(id, n) CRAFTED[#CRAFTED + 1] = { id, n } end,
+}
 EVENT("TRADE_SKILL_SHOW")
 """)
 label = ui_lua.eval("STEPLINE(1).rowButton.text")
 check("craft: the step's button says Craft N, limited by your materials", label == "Craft 3", label)
 ui_lua.execute("STEPLINE(1).rowButton.scripts.OnClick(STEPLINE(1).rowButton)")
-check("craft: crafts that step's recipe that many times", int(ui_lua.eval("#CRAFTED")) == 1 and ui_lua.eval("CRAFTED[1][1]") == 2 and ui_lua.eval("CRAFTED[1][2]") == 3)
+check("craft: crafts that step's recipe that many times", int(ui_lua.eval("#CRAFTED")) == 1 and ui_lua.eval("CRAFTED[1][1]") == ui_lua.eval("STEP.recipe[1]") and ui_lua.eval("CRAFTED[1][2]") == 3)
 ui_lua.execute("STEPLINE(1).rowButton.scripts.OnClick(STEPLINE(1).rowButton)")
 check("craft: a second quick click doesn't queue it twice", int(ui_lua.eval("#CRAFTED")) == 1)
 check("craft: says what it's crafting", "Crafting " in ui_lua.eval("TEXTS()"))
@@ -844,23 +849,23 @@ ui_lua.execute("T = T + 6; DufforthTweaksHelperLeveling.UpdateProgress()")
 check("progress: green when done", ui_lua.eval("PARENT.progress.color") == "done")
 check("progress: goes away a few seconds later and the notice comes back", ui_lua.eval("PARENT.progress.shown") is False and ui_lua.eval("PARENT.notice.shown") is True)
 ui_lua.execute("UnitCastingInfo = function() return 'Craft' end; T = 400; DufforthTweaksHelperLeveling.Refresh()")
-ui_lua.execute("UnitCastingInfo = nil; T = 500; GetContainerNumFreeSlots = function(bag) if bag == 0 then return 2, 0 end return 0, 0 end; DufforthTweaksHelperLeveling.Refresh()")
+ui_lua.execute("UnitCastingInfo = nil; T = 500; C_Container = C_Container or {}; C_Container.GetContainerNumFreeSlots = function(bag) if bag == 0 then return 2, 0 end return 0, 0 end; DufforthTweaksHelperLeveling.Refresh()")
 check("bags: the Craft button crafts only what fits", ui_lua.eval("STEPLINE(1).rowButton.text") == "Craft 2", ui_lua.eval("STEPLINE(1).rowButton.text"))
 check("bags: its hover says when the bags fill up", "bags fill up after 2" in ui_lua.eval("HOVER(STEPLINE(1).rowButton)"))
 ui_lua.execute("CRAFTED = {}; STEPLINE(1).rowButton.scripts.OnClick(STEPLINE(1).rowButton)")
 check("bags: the bar says the batch stops when the bags are full", "Bags full after 2" in (ui_lua.eval("PARENT.progress.note.text") or ""))
-ui_lua.execute("GetContainerNumFreeSlots = function() return 0, 0 end; T = 600; DufforthTweaksHelperLeveling.UpdateProgress(); DufforthTweaksHelperLeveling.Refresh()")
+ui_lua.execute("C_Container.GetContainerNumFreeSlots = function() return 0, 0 end; T = 600; DufforthTweaksHelperLeveling.UpdateProgress(); DufforthTweaksHelperLeveling.Refresh()")
 check("bags: no room says Bags full", ui_lua.eval("STEPLINE(1).rowButton.text") == "Bags full")
-ui_lua.execute("GetContainerNumFreeSlots = nil; T = 700; DufforthTweaksHelperLeveling.UpdateProgress(); UnitCastingInfo = function() return 'Craft' end; DufforthTweaksHelperLeveling.Refresh()")
+ui_lua.execute("C_Container.GetContainerNumFreeSlots = nil; T = 700; DufforthTweaksHelperLeveling.UpdateProgress(); UnitCastingInfo = function() return 'Craft' end; DufforthTweaksHelperLeveling.Refresh()")
 check("craft: while crafting the buttons wait", ui_lua.eval("STEPLINE(1).rowButton.text") == "Crafting" and ui_lua.eval("STEPLINE(1).rowButton.enabled") is False)
 ui_lua.execute("UnitCastingInfo = nil; AVAILABLE = 0; DufforthTweaksHelperLeveling.Refresh()")
 check("craft: no materials says No mats", ui_lua.eval("STEPLINE(1).rowButton.text") == "No mats" and ui_lua.eval("STEPLINE(1).rowButton.enabled") is False)
-ui_lua.execute("GetItemCount = function() return 1000 end; DufforthTweaksHelperLeveling.Refresh()")
+ui_lua.execute("C_Item = C_Item or {}; C_Item.GetItemCount = function() return 1000 end; DufforthTweaksHelperLeveling.Refresh()")
 label = ui_lua.eval("STEPLINE(1).rowButton.text")
 check("craft: the window says 0 but your bags have the materials: still crafts", label.startswith("Craft ") and label != "Craft", label)
 check("craft: the hover shows both numbers", "Your bags have materials for" in ui_lua.eval("HOVER(STEPLINE(1).rowButton)"))
 check("craft: bag count uses the recipe's materials", ui_lua.eval("DufforthTweaksHelperLeveling.CanMake({ [12] = { 1, 2, 3, 5 } })") == 200)
-ui_lua.execute("GetItemCount = function() return 0 end; DufforthTweaksHelperLeveling.Refresh()")
+ui_lua.execute("C_Item = C_Item or {}; C_Item.GetItemCount = function() return 0 end; DufforthTweaksHelperLeveling.Refresh()")
 check("craft: hovering No mats points at the material rows", "what's missing" in ui_lua.eval("HOVER(STEPLINE(1).rowButton)"))
 ui_lua.execute("DufforthTweaksHelperCrafting.Known().spells[STEP.recipe[1]] = nil; AVAILABLE = 3; DufforthTweaksHelperLeveling.Refresh()")
 check("craft: a recipe you don't know says Learn", ui_lua.eval("STEP.recipe[10]") == "s" or ui_lua.eval("STEPLINE(1).rowButton.text") == "Learn")
@@ -879,25 +884,25 @@ ui_lua.execute("EVENT('TRADE_SKILL_CLOSE')")
 check("auto-open: closing the profession window closes it again", ui_lua.eval("SHOWN") is False)
 ui_lua.execute("SHOWN, OPENED = true, nil; EVENT('TRADE_SKILL_SHOW'); EVENT('TRADE_SKILL_CLOSE')")
 check("auto-open: a window you opened yourself stays open", ui_lua.eval("SHOWN") is True)
-ui_lua.execute("SHOWN, OPENED = false, nil; GetTradeSkillLine = function() return 'Mining' end; EVENT('TRADE_SKILL_SHOW')")
+ui_lua.execute("SHOWN, OPENED = false, nil; WINDOW = 'Mining'; EVENT('TRADE_SKILL_SHOW')")
 check("auto-open: smelting (Mining) doesn't open it", ui_lua.eval("OPENED") is None)
-ui_lua.execute("GetTradeSkillLine = function() return 'Tailoring' end; DufforthTweaksHelperDB.leveling.openWithProfession = false; EVENT('TRADE_SKILL_SHOW')")
+ui_lua.execute("WINDOW = 'Tailoring'; DufforthTweaksHelperDB.leveling.openWithProfession = false; EVENT('TRADE_SKILL_SHOW')")
 check("auto-open: the checkbox turns it off", ui_lua.eval("OPENED") is None)
 # Forever: the game doesn't name the window; the recipes in it tell which profession it is.
 ui_lua.execute("""
 SHOWN, OPENED = false, nil
 DufforthTweaksHelperDB.leveling.openWithProfession = true
 DufforthTweaksHelperDB.leveling.profession = "Blacksmithing"
-GetTradeSkillLine = function() return nil end
+WINDOW = nil
 EVENT("TRADE_SKILL_SHOW")
 """)
 check("auto-open: an unnamed window is told by its recipes and opens the tab", ui_lua.eval("OPENED") == "leveling" and ui_lua.eval("DufforthTweaksHelperDB.leveling.profession") == "Tailoring",
       ui_lua.eval("DufforthTweaksHelperDB.leveling.profession"))
-ui_lua.execute("GetTradeSkillLine = function() return 'UNKNOWN' end; DufforthTweaksHelperDB.leveling.profession = 'Blacksmithing'; EVENT('TRADE_SKILL_SHOW')")
+ui_lua.execute("WINDOW = 'UNKNOWN'; DufforthTweaksHelperDB.leveling.profession = 'Blacksmithing'; EVENT('TRADE_SKILL_SHOW')")
 check("auto-open: 'UNKNOWN' is not a name either", ui_lua.eval("DufforthTweaksHelperDB.leveling.profession") == "Tailoring")
 ui_lua.execute("DufforthTweaksHelperCrafting.Known().scanned = {}; DufforthTweaksHelperCrafting.ScanOpenProfession()")
 check("crafting: the window's recipes count as scanned for that profession", ui_lua.eval("DufforthTweaksHelperCrafting.Known().scanned.Tailoring") is True)
-ui_lua.execute("GetTradeSkillLine = function() return 'Tailoring' end; EVENT('TRADE_SKILL_CLOSE')")
+ui_lua.execute("WINDOW = 'Tailoring'; EVENT('TRADE_SKILL_CLOSE')")
 check("auto-open: on by default, with a checkbox in the tab", any(rawb == "openWithProfession" for rawb in [b.key for b in ui_lua.eval("PARENT.boxes").values()]))
 # Earlier steps (user, 2026-11-14): the plan below your skill, folded under a header; open, greyed and done.
 ui_lua.execute("""
@@ -1206,10 +1211,10 @@ PARENT.replan.scripts.OnClick(PARENT.replan)""")
 check("bracket: built at the auction house says so", ui_lua.eval("SAVED().ahOpen") is True and "auction house open" in ui_lua.eval("NOTES()"), ui_lua.eval("NOTES()")[:200])
 check("bracket: prices from your searches are not tagged old", ui_lua.eval("SAVED().live") is True and "old prices" not in ui_lua.eval("NOTES()"))
 # Leftovers.
-ui_lua.execute("SHOPID = SAVED().shopping[1].id; GetItemCount = function(id) if id == SHOPID then return 100000 end return 0 end; DufforthTweaksHelperLeveling.Refresh()")
+ui_lua.execute("SHOPID = SAVED().shopping[1].id; C_Item = C_Item or {}; C_Item.GetItemCount = function(id) if id == SHOPID then return 100000 end return 0 end; DufforthTweaksHelperLeveling.Refresh()")
 check("bracket: materials beyond what the rest needs are listed as leftovers",
       ui_lua.eval("#DufforthTweaksHelperLeveling.Current().plan.leftovers") > 0 and "Leftover materials" in ui_lua.eval("TEXTS()"))
-ui_lua.execute("GetItemCount = function() return 0 end; AH = false")
+ui_lua.execute("C_Item = C_Item or {}; C_Item.GetItemCount = function() return 0 end; AH = false")
 # Next bracket: pick it and build.
 ui_lua.execute("DufforthTweaksHelperDB.leveling.bracketPick = 1; DufforthTweaksHelperLeveling.Refresh()")
 check("bracket: the next bracket can be picked", ui_lua.eval("PARENT.bracketButton.text") == "75-150" and ui_lua.eval("PARENT.replan.text") == "Build bracket plan")
@@ -1224,7 +1229,7 @@ local db = DufforthTweaksHelperDB.leveling
 db.locks, db.history, db.brackets, db.mail, db.view, db.showEarlier, db.bracketPick = nil, nil, nil, nil, "plan", false, nil
 DufforthTweaksHelperCrafting.Known().skip = nil
 HAVE, BANK, MAILBOX = {}, {}, {}
-GetItemCount = function(id, bank) return (HAVE[id] or 0) + (bank and (BANK[id] or 0) or 0) end
+C_Item = C_Item or {}; C_Item.GetItemCount = function(id, bank) return (HAVE[id] or 0) + (bank and (BANK[id] or 0) or 0) end
 GetInboxNumItems = function() return 1 end
 GetInboxItem = function(i, j) local k = 0 for id, n in pairs(MAILBOX) do k = k + 1; if k == j then return "n", id, "t", n end end return nil end
 DufforthTweaksHelperLeveling.Refresh()
@@ -1287,7 +1292,7 @@ n46 = {t.id: t.count for t in ui_lua.eval("NEEDROWS()").values()}
 check("spent: after crafting, the plan needs fewer of each material (the spent ones are not asked for again)", all(n46[i] <= n40[i] for i in n46) and any(n46[i] < n40[i] for i in n46), (n40, n46))
 ui_lua.execute("for _, t in ipairs((NEEDS())) do HAVE[t.id] = t.count end; DufforthTweaksHelperLeveling.Refresh()")
 check("spent: what is left in the bags covers what is left to craft", ui_lua.eval("COST()") == 0 and ui_lua.eval("ALLDONE()") is True)
-ui_lua.execute("GetItemCount = function() return 0 end; GetInboxNumItems = nil; GetInboxItem = nil")
+ui_lua.execute("C_Item = C_Item or {}; C_Item.GetItemCount = function() return 0 end; GetInboxNumItems = nil; GetInboxItem = nil")
 
 print(f"\n{len(fails)} failed" if fails else "\nall passed")
 sys.exit(1 if fails else 0)

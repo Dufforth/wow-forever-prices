@@ -1,0 +1,4 @@
+{
+  "_comment": "Names other addons or old game versions define; the checks treat them as known. Rebuild nothing: edit by hand.",
+  "third_party_globals": ["Auctionator", "QuestieLoader", "LibStub", "ElvUI", "Bartender4", "TSM_API", "Questie", "RXPGuides", "Dominos", "BrowseName"]
+}

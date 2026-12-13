@@ -24,7 +24,10 @@ DEFAULT_CHAT_FRAME = { AddMessage = function(_, m) CHAT[#CHAT+1] = m end }
 GetTime = function() return NOW end
 InCombatLockdown = function() return COMBAT end
 TIMERS = {}
-C_Timer = { After = function(s, f) TIMERS[#TIMERS+1] = { NOW + s, f } end }
+TICKERS = {}
+C_Timer = { After = function(s, f) TIMERS[#TIMERS+1] = { NOW + s, f } end,
+  NewTicker = function(s, f) local t = { interval = s, fn = f, cancelled = false }; function t:Cancel() self.cancelled = true end; TICKERS[#TICKERS+1] = t; return t end }
+function ActiveTickers() local n = 0 for _, t in ipairs(TICKERS) do if not t.cancelled then n = n + 1 end end return n end
 -- Runs every timer due by now (and ones they add that are due too).
 function Run(seconds)
   NOW = NOW + (seconds or 0)
@@ -161,7 +164,13 @@ C_Container = {
   GetContainerItemInfo = function(bag, slot) local b = BAG[slot]; if bag == 0 and b then return { itemID = b[1], stackCount = b[2] } end end,
 }
 ENCHANT = nil
-GetWeaponEnchantInfo = function() if ENCHANT then return true, ENCHANT end return false end
+Enum = Enum or {}
+Enum.WeaponSlot = { MainHand = 0, OffHand = 1 }
+-- Forever: C_Item.GetWeaponEnchantInfo(slot) -> list of { hasEnchant, enchantType, timeLeft (ms), charges, enchantID, enchantIconID }
+C_Item.GetWeaponEnchantInfo = function(slot)
+  if slot == 0 and ENCHANT then return { { hasEnchant = true, enchantType = 0, timeLeft = ENCHANT, charges = 0, enchantID = 1, enchantIconID = 1 } } end
+  return { { hasEnchant = false, enchantType = 0, timeLeft = 0, charges = 0, enchantID = 0, enchantIconID = 0 } }
+end
 CHANNEL = nil
 UnitChannelInfo = function() if CHANNEL then return "Fishing", "", "", 0, 0, false, false, CHANNEL end end
 SOFT = nil
@@ -279,6 +288,7 @@ run("BAG = { { 6256, 1 }, { 6366, 1 }, { 7996, 1 }, { 6529, 5 } }")
 ev("PLAYER_LOGIN")
 check("login: hooks the world's right-click", lua.eval("WorldFrame.scripts.OnMouseUp") is not None)
 check("button: casts on release only", attr("useOnKeyDown") is False)
+check("timer: no one-second ticker runs while Fishing mode is off", lua.eval("ActiveTickers()") == 0, lua.eval("ActiveTickers()"))
 check("gear: the button puts on the best pole, then the hat", attr("type") == "macro" and attr("macrotext") == "/equipslot 16 item:6366\n/equipslot 1 item:7996", attr("macrotext"))
 press()
 run("SLOTS = { [16] = 6366, [1] = 7996 }")
@@ -419,6 +429,10 @@ check("idle: 90 s after the last cast, settings and weapons back", lua.eval("Duf
       and cvar("Sound_SFXVolume") == "0.4" and vals("EQUIPPED_LOG") == ["2000@16"])
 
 # ---- A /reload while fishing: the session stays, the next login puts settings back ----
+run("DufforthTweaksHelperFishing.Begin(); DufforthTweaksHelperFishing.Begin()")
+check("timer: fishing mode starts exactly one ticker", lua.eval("ActiveTickers()") == 1, lua.eval("ActiveTickers()"))
+run("DufforthTweaksHelperFishing.ModeOff()")
+check("timer: fishing mode ending stops it", lua.eval("ActiveTickers()") == 0, lua.eval("ActiveTickers()"))
 run("SLOTS = { [16] = 6366 }; DufforthTweaksHelperFishing.Begin()")
 check("reload: your settings kept in saved data", lua.eval("DufforthTweaksHelperDB.fishing.savedCVars.Sound_SFXVolume.old") == "0.4")
 ev("PLAYER_LOGIN")

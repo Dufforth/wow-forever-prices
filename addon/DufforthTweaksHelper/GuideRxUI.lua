@@ -78,12 +78,19 @@ function RxUI.Extend(a)
         return name ~= nil and GetBindLocation ~= nil and GetBindLocation() == name
     end
     a.onTaxi = function() return UnitOnTaxi ~= nil and UnitOnTaxi("player") and true or false end
+    -- A profession's rank plus its bonus, 0 when you don't have it, nil when the game can't be asked.
+    -- Forever has GetProfessions/GetProfessionInfo; the old skill-line globals are gone.
     a.skill = function(name)
-        if not (GetNumSkillLines and GetSkillLineInfo) then return nil end
+        if not (GetProfessions and GetProfessionInfo) then return nil end
         name = string.lower(name or "")
-        for i = 1, GetNumSkillLines() do
-            local skill, header, _, rank = GetSkillLineInfo(i)
-            if not header and skill and string.lower(skill) == name then return rank end
+        local list = { GetProfessions() }
+        for i = 1, 6 do
+            if list[i] then
+                local skill, _, rank, _, _, _, _, modifier = GetProfessionInfo(list[i])
+                if skill and string.lower(skill) == name and not (issecretvalue and issecretvalue(rank)) then
+                    return (rank or 0) + (modifier or 0)
+                end
+            end
         end
         return 0
     end
@@ -292,11 +299,7 @@ end
 
 -- ---- Events the engine counts as done (RestedXP's .hs, .fly, .vendor, .trainer, .deathskip, .home, .fp, .cast) ----
 local HEARTH_SPELL = 8690
-local function NpcId()
-    local guid = UnitGUID and UnitGUID("npc")
-    local id = guid and string.match(guid, "^%a+%-%d+%-%d+%-%d+%-%d+%-(%d+)")
-    return tonumber(id)
-end
+local function NpcId() return DufforthTweaksHelperGuide.NpcId() end
 
 function RxUI.Mark(event, arg)
     local model = UI.model

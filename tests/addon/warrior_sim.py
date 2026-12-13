@@ -44,9 +44,20 @@ UIParent = object()
 
 -- Spellbook: one tab with these names.
 SPELLS = {}
-GetNumSpellTabs = function() return 1 end
-GetSpellTabInfo = function() return "General", nil, 0, #SPELLS end
-GetSpellBookItemName = function(i) return SPELLS[i] end
+-- Forever's spellbook: skill lines with an item offset and count, and the item name by slot.
+Enum = Enum or { SpellBookSpellBank = { Player = 0 } }
+FOREVER = {}
+FOREVER.spellbook = function()
+  C_SpellBook = {
+    GetNumSpellBookSkillLines = function() return 1 end,
+    GetSpellBookSkillLineInfo = function() return { itemIndexOffset = 0, numSpellBookItems = #SPELLS } end,
+    GetSpellBookItemName = function(i) return SPELLS[i] end,
+  }
+end
+FOREVER.spellbook()
+-- Forever: C_Item.IsEquippedItemType(kind) for the shield check.
+SHIELD = false
+C_Item = { IsEquippedItemType = function(kind) return SHIELD and kind == "Shields" end }
 
 -- Stance bar: spell ids in bar order.
 FORMS, FORM = {}, 1
@@ -56,7 +67,10 @@ GetShapeshiftForm = function() return FORM end
 
 -- Buffs: { name, expirationTime }.
 BUFFS = {}
-UnitBuff = function(_, i) local b = BUFFS[i]; if b then return b[1], nil, nil, nil, 120, b[2] end end
+FOREVER.auras = function()
+  C_UnitAuras = { GetAuraDataByIndex = function(_, i) local b = BUFFS[i]; if b then return { name = b[1], expirationTime = b[2], duration = 120 } end end }
+end
+FOREVER.auras()
 
 -- Macros.
 MACROS, EDITS, CREATES = {}, 0, 0
@@ -80,9 +94,14 @@ UnitIsDead = function() return false end
 UnitAffectingCombat = function() return INCOMBAT end
 IsInGroup = function() return false end
 GetRealZoneText = function() return "Elwynn Forest" end
-IsUsableSpell = function(n) return n == "Heroic Strike" end
-GetSpellCooldown = function() return 0, 0 end
-GetSpellInfo = function(id) return ({ [78] = "Heroic Strike", [772] = "Rend" })[id] end
+FOREVER.spells = function()
+  C_Spell = {
+    GetSpellName = function(id) return ({ [78] = "Heroic Strike", [772] = "Rend" })[id] end,
+    IsSpellUsable = function(n) return n == "Heroic Strike" end,
+    GetSpellCooldown = function() return { startTime = 0, duration = 0 } end,
+  }
+end
+FOREVER.spells()
 """
 
 lua = L.LuaRuntime(unpack_returned_tuples=True)
@@ -172,7 +191,7 @@ ALL = ["Battle Stance", "Defensive Stance", "Berserker Stance", "Heroic Strike",
        "Victory Rush", "Sweeping Strikes", "Revenge", "Execute", "Overpower", "Shield Slam", "Mortal Strike",
        "Bloodthirst", "Whirlwind", "Sunder Armor", "Cleave"]
 setup(ALL, [2457, 71, 2458])
-g.IsEquippedItemType = lambda kind: kind == "Shields"
+g.SHIELD = True
 update()
 body = macro()
 check("macro fits the 255-character limit", len(body) <= 255)
@@ -193,7 +212,7 @@ check("AoE button: Sweeping Strikes once a fight in Battle", "/castsequence [for
 check("AoE button: Cleave every press in Battle (no Thunder Clap known)", "/cast [form:1] Cleave" in aoe)
 check("single button: no AoE spells", not any(x in macro() for x in ("Cleave", "Whirlwind", "Thunder Clap", "Sweeping", "Demoralizing")))
 g.IsInGroup = lambda: False
-g.IsEquippedItemType = lambda kind: False
+g.SHIELD = False
 update()
 check("without a shield: no Shield Slam, Shield Block or Revenge (Revenge would wait for blocks)",
       "Shield" not in macro().replace("Battle Shout", "") and "Revenge" not in macro())
@@ -256,7 +275,7 @@ W.TrackCurse({ addedAuras = { { auraInstanceID = 7, name = "Curse of Weakness", 
 check("curse signal: a curse in the aura report is tracked", lua.eval("W.curses[7]") == "Curse of Weakness" and lua.eval("W.curses[8]") is None)
 lua.execute("C_UnitAuras = { GetAuraDataByIndex = function() error('blocked') end }; INCOMBAT = true")
 check("curse signal: in combat the tracked curse is used even when the aura list is blocked", W.CurseOnYou() == "Curse of Weakness")
-lua.execute("W.TrackCurse({ removedAuraInstanceIDs = { 7 } }); INCOMBAT = false; C_UnitAuras = nil")
+lua.execute("W.TrackCurse({ removedAuraInstanceIDs = { 7 } }); INCOMBAT = false; FOREVER.auras()")
 check("curse signal: removed when it ends", lua.eval("W.curses[7]") is None)
 sig = lua.eval("DufforthTweaksHelperDB.warrior.debug.auraSignal")
 check("curse signal: reports are counted for diagnosis", sig is not None and sig.reports >= 2 and sig.curses >= 1)
@@ -266,16 +285,18 @@ check("charge: too close", "Too close" in W.ChargeNote(False, True))
 check("charge: too far", "closer" in W.ChargeNote(False, False))
 # Talents and weapon setup per fight.
 lua.execute("""
-GetNumTalentTabs = function() return 3 end
-TT = { { "Arms", 132355, 10, "WarriorArms" }, { 161, "Fury", "desc", 132347, 0, "bg", 0, true }, { "Protection", 134952, 7 } }
-GetTalentTabInfo = function(i) return unpack(TT[i]) end
+-- Forever: points from the shared reader (Grind.ReadTalents), tree names from C_SpecializationInfo.GetSpecializationInfo(tab) -> id, name, ...
+DufforthTweaksHelperGrind = { ReadTalents = function() return { 10, 0, 7 }, true end }
+TT = { { 1, "Arms" }, { 2, "Fury" }, { 3, "Protection" } }
+C_SpecializationInfo = { GetSpecializationInfo = function(i) return unpack(TT[i]) end }
 """)
-check("talents: both return layouts read (" + str(W.TalentText()) + ")", W.TalentText() == "Arms 10 / Fury 0 / Protection 7")
+check("talents: points and tree names read (" + str(W.TalentText()) + ")", W.TalentText() == "Arms 10 / Fury 0 / Protection 7")
 lua.execute("""
 INV = { [16] = 1, [17] = 2 }
 LOCS = { [1] = "INVTYPE_WEAPONMAINHAND", [2] = "INVTYPE_SHIELD", [3] = "INVTYPE_2HWEAPON" }
 GetInventoryItemID = function(_, slot) return INV[slot] end
-GetItemInfoInstant = function(id) return id, "", "", LOCS[id] end
+C_Item = C_Item or {}
+C_Item.GetItemInfoInstant = function(id) return id, "", "", LOCS[id] end
 """)
 check("setup: one-hander and shield", W.WeaponSetup() == "1H+shield")
 lua.execute("INV = { [16] = 3 }")
@@ -334,6 +355,17 @@ W.CombatLog("SPELL_DAMAGE", "Player-1", "Duff", 0x511, "Creature-3", "Kobold Wor
 W.CombatLog("SWING_DAMAGE", "Creature-9", "Guard", 0x10, "Player-1", "Duff", 0x511, 5)  # friendly: not counted
 check("combat log counts enemies that hit you or that you hit", W.EnemyCount() == 3)
 W.LogTick(0.5)
+# The fight tick runs 10 times a second: it refills one facts table, so a tick makes far less garbage than building a new one.
+g.collectgarbage("collect"); g.collectgarbage("stop")
+_b = g.collectgarbage("count")
+for _i in range(500): W.LogTick(0.1)
+_tick = (g.collectgarbage("count") - _b) * 1024 / 500
+_b = g.collectgarbage("count")
+for _i in range(500): W.Pick(W._.HintFacts(), W.HintKind(2))
+_fresh = (g.collectgarbage("count") - _b) * 1024 / 500
+g.collectgarbage("restart")
+# (the test game has no SecureCmdOptionParse, so the macro's condition text is parsed by our own fallback: that part stays)
+check("fight tick: less garbage than a fresh facts table each time (%.0f B vs %.0f B)" % (_tick, _fresh), _tick < _fresh - 300 and _tick < 3600)
 fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-2", 78)
 W.ForgetDead("Creature-3")
 check("a dead enemy stops counting", W.EnemyCount() == 2)
@@ -373,10 +405,8 @@ check("clear empties the log", W.FightCount() == 0)
 
 g.INCOMBAT = False
 
-# ---- Newer clients: C_SpellBook and C_Spell instead of the old globals ----
+# ---- C_SpellBook with several skill lines, and C_Spell ----
 lua.execute("""
-GetNumSpellTabs, GetSpellTabInfo, GetSpellBookItemName, IsUsableSpell, GetSpellCooldown, GetSpellInfo = nil, nil, nil, nil, nil, nil
-Enum = { SpellBookSpellBank = { Player = 0 } }
 C_SpellBook = {
   GetNumSpellBookSkillLines = function() return 2 end,
   GetSpellBookSkillLineInfo = function(i) if i == 1 then return { itemIndexOffset = 0, numSpellBookItems = 2 } end return { itemIndexOffset = 2, numSpellBookItems = 1 } end,
@@ -389,11 +419,11 @@ C_Spell = {
 }
 """)
 known = W.KnownSpells()
-check("newer clients: spellbook read through C_SpellBook", known["Heroic Strike"] and known["Rend"] and known["Battle Stance"])
-check("newer clients: spell names through C_Spell", W.SpellName(78) == "Heroic Strike")
+check("spellbook read through C_SpellBook skill lines", known["Heroic Strike"] and known["Rend"] and known["Battle Stance"])
+check("spell names through C_Spell", W.SpellName(78) == "Heroic Strike")
 g.CLASS = "WARRIOR"
 W.Options().log = True
-check("newer clients: the macro still builds", W.SafeUpdate() is not None and "Heroic Strike" in everything())
+check("the macro builds from C_Spell and C_SpellBook", W.SafeUpdate() is not None and "Heroic Strike" in everything())
 
 # An event this client doesn't know must not stop the file from loading.
 lua.execute("""
@@ -422,10 +452,7 @@ check("hidden combat values become nil", W.Plain("SECRET") is None and W.Plain(5
 
 # ---- Stance rotations, Victory Rush, Rend, Shield Block ----
 lua.execute("""
-C_SpellBook = nil; C_Spell = nil
-GetNumSpellTabs = function() return 1 end
-GetSpellTabInfo = function() return "General", nil, 0, #SPELLS end
-GetSpellBookItemName = function(i) return SPELLS[i] end
+FOREVER.spellbook(); FOREVER.spells()
 UnitClass = function() return 'Warrior', 'WARRIOR' end
 """)
 g.CLASS = "WARRIOR"
@@ -434,7 +461,7 @@ LOW = ["Battle Stance", "Defensive Stance", "Heroic Strike", "Battle Shout", "Ch
 setup(LOW, [2457, 71])
 g.BUFFS = lua.table_from([])
 update()
-g.IsEquippedItemType = lambda kind: kind == "Shields"
+g.SHIELD = True
 update()
 m = macro()
 check("Victory Rush is not in the macro (it would take every press while it can't be cast)", "Victory Rush" not in m)
@@ -455,15 +482,15 @@ g.BUFFS = lua.table_from([lua.table_from(["Victorious", 1e9])])
 update()
 check("after a kill: Victory Rush stays out of the button (cast on demand, own key)", "Victory Rush" not in macro())
 g.BUFFS = lua.table_from([])
-lua.execute("VR_CD_START = NOW - 2; GetSpellCooldown = function(n) if n == 'Victory Rush' then return VR_CD_START, 10 end return 0, 0 end")
+lua.execute("VR_CD_START = NOW - 2; C_Spell.GetSpellCooldown = function(n) if n == 'Victory Rush' then return { startTime = VR_CD_START, duration = 10 } end return { startTime = 0, duration = 0 } end")
 check("cooldown length is learned when it can be read", W.CooldownLeft("Victory Rush") == 8 and g.DufforthTweaksHelperDB.warrior.cooldowns["Victory Rush"] == 10)
-lua.execute("GetSpellCooldown = function() return 0, 0 end")
+lua.execute("C_Spell.GetSpellCooldown = function() return { startTime = 0, duration = 0 } end")
 # In combat the cooldown is hidden: counted from the last cast and the learned length.
-lua.execute("GetSpellCooldown = function() return 'SECRET', 'SECRET' end")
+lua.execute("C_Spell.GetSpellCooldown = function() return { startTime = 'SECRET', duration = 'SECRET' } end")
 W.LogCast("Victory Rush")
 check("hidden cooldown: counted from the last cast", W.CooldownLeft("Victory Rush") == 10)
 check("hidden cooldown: ready once the learned length has passed", W.CooldownLeft("Victory Rush", g.NOW + 11) == 0)
-lua.execute("GetSpellCooldown = function() return 0, 0 end")
+lua.execute("C_Spell.GetSpellCooldown = function() return { startTime = 0, duration = 0 } end")
 g.BUFFS = lua.table_from([])
 update()
 kv = lua.table_from({"Victory Rush": True})
@@ -516,7 +543,7 @@ check("the button holding the macro gets an overlay", len(ov) == 1 and ov[0][0].
 # ---- Charge in other stances (talents) ----
 setup(LOW, [2457, 71])
 g.FORM = 2  # Defensive Stance
-lua.execute("IsUsableSpell = function(n) return n == 'Charge' end")
+lua.execute("C_Spell.IsSpellUsable = function(n) return n == 'Charge' end")
 update()
 check("Charge is written for every stance (the game rejects it where your talents don't allow it)", "/cast [nocombat] Charge" in macro())
 check("it's remembered per character", g.DufforthTweaksHelperDB.warrior.chargeStances[g.DufforthTweaksHelper.CharacterKey()][2] is True)
@@ -526,7 +553,7 @@ check("still there back in Battle Stance", "/cast [nocombat] Charge" in macro())
 check("the icon shows Charge in Defensive Stance out of combat",
       W.NextSpell(lua.table_from({"known": known, "stance": 2, "inCombat": False, "chargeStances": lua.table_from({2: True}),
                                    "charge": True, "shield": True}), lambda n: n == "Charge") == "Charge")
-lua.execute("IsUsableSpell = function(n) return false end")
+lua.execute("C_Spell.IsSpellUsable = function(n) return false end")
 g.FORM = 2
 update()
 check("without the talent, the same line (rejected harmlessly in Defensive Stance)", "/cast [nocombat] Charge" in macro())
@@ -540,7 +567,7 @@ g.INCOMBAT = False
 g.BUFFS = lua.table_from([lua.table_from(["Battle Shout", g.NOW + 100])])
 check("out of combat the buff is read", abs(W.BuffLeft("Battle Shout") - 100) < 1e-6)
 g.INCOMBAT = True
-lua.execute("UnitBuff = function() error('Auras cannot be accessed when secret') end")
+lua.execute("C_UnitAuras.GetAuraDataByIndex = function() error('Auras cannot be accessed when secret') end")
 g.NOW = g.NOW + 30
 check("in combat no aura call is made; the time left counts down", abs(W.BuffLeft("Battle Shout") - 70) < 1e-6)
 lua.execute("UnitGUID = function(u) return u == 'player' and 'Player-1' or 'Creature-77' end")
@@ -549,6 +576,31 @@ check("Rend on the target is remembered from your own cast", W.TargetHasMyDebuff
 g.NOW = g.NOW + 30
 check("and forgotten when it has worn off", W.TargetHasMyDebuff("Rend") is False)
 g.INCOMBAT = False
+
+# ---- Aura reads with hidden (secret) values or a blocked call: no error, no number built from a secret ----
+lua.execute("""
+local function boom() error('attempt to perform arithmetic on a secret value') end
+SECRET2 = setmetatable({}, { __add = boom, __sub = boom, __mul = boom, __div = boom, __lt = boom, __le = boom, __concat = boom })
+issecretvalue = function(v) return rawequal(v, SECRET2) or v == 'SECRET' end
+SAVED_AURAS, SAVED_UNITBUFF, SAVED_UNITDEBUFF = C_UnitAuras, UnitBuff, UnitDebuff
+SAVED_UAC, SAVED_UEX = UnitAffectingCombat, UnitExists
+DufforthTweaksHelperWarrior.auraCache = {}
+""")
+g.INCOMBAT = False
+lua.execute("C_UnitAuras = { GetAuraDataByIndex = function(unit, i) if i == 1 then return { name = 'Battle Shout', expirationTime = SECRET2 } end end }")
+res = lua.eval("function() return (pcall(DufforthTweaksHelperWarrior.BuffLeft, 'Battle Shout')) end")()
+check("buff with a hidden end time: no error", res is True)
+res = lua.eval("function() local ok, v = pcall(DufforthTweaksHelperWarrior.BuffLeft, 'Battle Shout'); return ok and v == nil end")()
+check("buff with a hidden end time: unknown, not a made-up time", res is True)
+lua.execute("C_UnitAuras = { GetAuraDataByIndex = function(unit, i) if i == 1 then return { name = SECRET2, expirationTime = SECRET2 } end end }")
+check("buff with a hidden name: no error", lua.eval("function() return (pcall(DufforthTweaksHelperWarrior.BuffLeft, 'Battle Shout')) end")() is True)
+lua.execute("C_UnitAuras = { GetAuraDataByIndex = function() error('Auras cannot be accessed when secret while tainted') end }")
+check("buff read blocked by the game: no error", lua.eval("function() return (pcall(DufforthTweaksHelperWarrior.BuffLeft, 'Battle Shout')) end")() is True)
+lua.execute("UnitAffectingCombat = function() return false end; UnitExists = function() return true end")
+check("debuff read blocked by the game: no error", lua.eval("function() return (pcall(DufforthTweaksHelperWarrior.TargetHasMyDebuff, 'Sunder Armor')) end")() is True)
+lua.execute("C_UnitAuras = { GetAuraDataByIndex = function(unit, i) if i == 1 then return { name = SECRET2 } end end }")
+check("debuff with a hidden name: no error", lua.eval("function() return (pcall(DufforthTweaksHelperWarrior.TargetHasMyDebuff, 'Sunder Armor')) end")() is True)
+lua.execute("C_UnitAuras, UnitBuff, UnitDebuff = SAVED_AURAS, SAVED_UNITBUFF, SAVED_UNITDEBUFF; UnitAffectingCombat, UnitExists = SAVED_UAC, SAVED_UEX; W.auraCache = {}")
 
 # ---- Shield Bash / Pummel prompt when the target casts ----
 lua.execute("UnitCastingInfo = function(u) return CASTING end; UnitChannelInfo = function() return nil end; UnitCanAttack = function() return true end")
@@ -569,7 +621,7 @@ check("not casting: no prompt", W.Interrupt(f(casting=False), lambda n: True) is
 check("Shield Bash is never in the macro (its cooldown would stop every press)", "Shield Bash" not in macro() and "Pummel" not in macro())
 
 # ---- Shield found from the off-hand item ----
-lua.execute("IsEquippedItemType = function() return false end; GetInventoryItemID = function(u, slot) return slot == 17 and 2129 or nil end")
+lua.execute("SHIELD = false; GetInventoryItemID = function(u, slot) return slot == 17 and 2129 or nil end")
 lua.execute("C_Item = { GetItemInfoInstant = function(id) return 'Large Round Shield', nil, nil, 'INVTYPE_SHIELD', nil, 4, 6 end }")
 check("a shield in the off hand is found even when IsEquippedItemType says no", W.HasShield() is True)
 lua.execute("C_Item = { GetItemInfoInstant = function(id) return 'Dagger', nil, nil, 'INVTYPE_WEAPON', nil, 2, 15 end }")
@@ -578,7 +630,7 @@ lua.execute("GetInventoryItemID = function() return nil end")
 check("nothing in the off hand: no shield", W.HasShield() is False)
 
 # ---- Tracking every try, for the next log ----
-lua.execute("GetSpellInfo = function(id) return ({ [772] = 'Rend' })[id] end")
+lua.execute("C_Spell.GetSpellName = function(id) return ({ [772] = 'Rend' })[id] end")
 g.INCOMBAT = False
 W.Options().log = True
 W.preTries = lua.table_from([])
@@ -645,7 +697,7 @@ C_DamageMeter = {
   GetCombatSessionFromType = function(s, t) return { durationSeconds = 15 } end,
 }
 C_Spell = C_Spell or {}
-C_Spell.GetSpellInfo = function(id) local n = ({ [6603] = 'Auto Attack', [6547] = 'Rend' })[id]; return n and { name = n } end
+C_Spell.GetSpellName = function(id) return ({ [6603] = 'Auto Attack', [6547] = 'Rend' })[id] end
 """)
 f = lua.table_from({})
 check("fight damage: read from the meter", W.ReadFightDamage(f) is True)

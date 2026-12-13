@@ -84,13 +84,32 @@ local function Outcomes(item)
     end
 end
 
--- Enchanting skill needed, by the Classic rule.
-local function SkillNeeded(item)
-    if not Outcomes(item) then return nil end
-    local level = item.level
-    if item.quality >= RARE and level <= 25 then return 25 end
-    if level <= 20 then return 1 end
-    return math.max(25, (math.ceil(level / 5) - 4) * 25)
+-- Forever has no Classic skill brackets (user, 2026-12-09: Enchanting 60 disenchants Guardian Belts, which Classic says
+-- need 75). So the skill an item takes is only known from the game itself: when a disenchant is refused for skill,
+-- the item level is saved against the skill the character had. Any character with Enchanting may try anything the game
+-- lets be disenchanted; only an item level at or above one the game refused at this skill or higher is blocked.
+local function Refusals()
+    DufforthTweaksHelperDB = DufforthTweaksHelperDB or {}
+    DufforthTweaksHelperDB.deRefusals = DufforthTweaksHelperDB.deRefusals or {}
+    return DufforthTweaksHelperDB.deRefusals -- [skill the character had] = lowest item level refused at it
+end
+
+-- Remember that the game refused this item at `skill`.
+local function RecordRefusal(item, skill)
+    if not (item and item.level and type(skill) == "number") then return end
+    local saved = Refusals()
+    if not saved[skill] or item.level < saved[skill] then saved[skill] = item.level end
+end
+
+-- The skill an item needs when the game has refused it (the refused skill + 1 or more), else nil.
+-- skill: the character's Enchanting (nil: not known, so nothing is blocked).
+local function SkillNeeded(item, skill)
+    if not (Outcomes(item) and item.level and type(skill) == "number") then return nil end
+    local worst
+    for refused, level in pairs(Refusals()) do
+        if skill <= refused and item.level >= level and (not worst or refused > worst) then worst = refused end
+    end
+    return worst and worst + 1 or nil
 end
 
 -- The prices for a market. A market missing from the download (another region, a house the
@@ -161,6 +180,14 @@ end
 -- Your Enchanting skill, or false if you don't have it, or nil if the game can't tell.
 local function EnchantingSkill()
     local professions = DufforthTweaksHelper and DufforthTweaksHelper.Professions and DufforthTweaksHelper.Professions()
+    if professions and next(professions) == nil then
+        -- An empty list is the skill list not loaded yet (login): use what this character saved last time.
+        local C = DufforthTweaksHelperCrafting
+        local db = DufforthTweaksHelperDB and DufforthTweaksHelperDB.crafting
+        local saved = C and C.Key and db and db.chars and db.chars[C.Key()]
+        local rank = saved and saved.professions and saved.professions.Enchanting
+        if type(rank) == "number" then return rank end
+    end
     if professions then return professions.Enchanting or false end
 end
 
@@ -209,7 +236,7 @@ local function TooltipLines(item, market, shipped, now, skill, opts)
     if not item then return nil end
     opts = opts or TOOLTIP_DEFAULTS
     local outcomes = Outcomes(item)
-    local need = outcomes and SkillNeeded(item)
+    local need = outcomes and SkillNeeded(item, skill)
     local function priceOf(id) return Price(id, market, shipped) end
     local deValue = outcomes and ExpectedValue(outcomes, priceOf)
     local ah = item.id and priceOf(item.id)
@@ -218,7 +245,7 @@ local function TooltipLines(item, market, shipped, now, skill, opts)
     local ahNet = sellsOften and ahListed or nil -- a rarely bought item is never advised for the auction house
     local vendor = item.sellPrice and item.sellPrice > 0 and item.sellPrice or nil
     if not ahListed and not deValue then return nil end -- nothing to decide
-    local lacking = need ~= nil and (skill == false or (type(skill) == "number" and skill < need))
+    local lacking = outcomes ~= nil and (skill == false or (need ~= nil and type(skill) == "number" and skill < need))
 
     -- The verdict picks among what you can do yourself; without the skill, disenchanting
     -- still shows when nothing else pays (an enchanter friend can do it).
@@ -226,7 +253,7 @@ local function TooltipLines(item, market, shipped, now, skill, opts)
     local deUseful = deValue and deValue > 0 and (not lacking or not advice or deValue > advice.value)
     if not advice and deUseful then
         advice = Advice(deValue, nil, nil)
-        advice.label = string.format(L["Best: Disenchant (Enchanting %d)"], need)
+        advice.label = need and string.format(L["Best: Disenchant (Enchanting %d)"], need) or L["Best: Disenchant (needs Enchanting)"]
         advice.r, advice.g, advice.b = 1, 0.6, 0.2
     end
     if not advice then return nil end
@@ -247,7 +274,7 @@ local function TooltipLines(item, market, shipped, now, skill, opts)
     if vendor then Line(L["  Vendor"], Money(vendor) .. each, DETAIL) end
     if deUseful then
         if lacking then
-            Line(string.format(L["  Disenchant (needs Enchanting %d)"], need), "~" .. Money(deValue), MISSING)
+            Line(need and string.format(L["  Disenchant (needs Enchanting %d)"], need) or L["  Disenchant (needs Enchanting)"], "~" .. Money(deValue), MISSING)
         else
             Line(L["  Disenchant (average)"], "~" .. Money(deValue), DETAIL)
         end
@@ -276,7 +303,7 @@ end
 
 DufforthTweaksHelperDE = {
     SellsOften = SellsOften, SoldPerWeek = SoldPerWeek, MIN_AH_SALES_PER_WEEK = MIN_AH_SALES_PER_WEEK,
-    Outcomes = Outcomes, SkillNeeded = SkillNeeded, Price = Price, ExpectedValue = ExpectedValue, Advice = Advice,
+    Outcomes = Outcomes, SkillNeeded = SkillNeeded, RecordRefusal = RecordRefusal, Refusals = Refusals, Price = Price, ExpectedValue = ExpectedValue, Advice = Advice,
     TooltipLines = TooltipLines, ValueFor = ValueFor, EnchantingSkill = EnchantingSkill, Money = Money, MaterialName = MaterialName,
     TooltipOptions = TooltipOptions, MarketPrices = MarketPrices, AUCTION_CUT = AUCTION_CUT,
 }

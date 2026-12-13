@@ -10,6 +10,7 @@ import os
 import sys
 
 import lupa.lua51 as L
+import sv_thaw
 
 
 def items(table):
@@ -18,7 +19,7 @@ def items(table):
 
 def summarize(path):
     lua = L.LuaRuntime(unpack_returned_tuples=True)
-    lua.execute(open(path, encoding="utf-8", errors="replace").read())
+    sv_thaw.execute_saved(lua, path)
     db = lua.globals().DufforthTweaksHelperDB
     warrior = db and db.warrior
     print(f"== {path}")

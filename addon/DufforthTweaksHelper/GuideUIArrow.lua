@@ -69,13 +69,27 @@ local function XY(v)
     return v.x, v.y
 end
 
+-- One map point reused by every call (the arrow asks 20 times a second; a new one each time was a lot of garbage).
+local mapPoint
+local function Point(x, y)
+    if mapPoint and mapPoint.SetXY then mapPoint:SetXY(x, y); return mapPoint end
+    local v = CreateVector2D(x, y)
+    mapPoint = v
+    return v
+end
+
 -- Where you are, in world yards (north, west) and the continent, or nil.
 local function WorldPos(map, x, y)
     if not (map and C_Map and C_Map.GetWorldPosFromMapPos and CreateVector2D) then return nil end
-    local continent, pos = C_Map.GetWorldPosFromMapPos(map, CreateVector2D(x, y))
+    local continent, pos = C_Map.GetWorldPosFromMapPos(map, Point(x, y))
     local n, w = XY(pos)
     if not n then return nil end
     return continent, n, w
+end
+
+local function IsNpc(unit, npc) -- a hidden (secret) name is never compared
+    local name = UnitName(unit)
+    return not (issecretvalue and issecretvalue(name)) and name == npc
 end
 
 function UI.UpdateArrow()
@@ -93,7 +107,12 @@ function UI.UpdateArrow()
     local px, py = XY(ppos)
     local pc, pn, pw
     if px then pc, pn, pw = WorldPos(pmap, px, py) end
-    local tc, tn, tw = WorldPos(t.map, t.x / 100, t.y / 100)
+    -- The target never moves while it is the same table: its world point is asked once.
+    if not t.worldN then
+        local c, n, w = WorldPos(t.map, t.x / 100, t.y / 100)
+        if n then t.worldC, t.worldN, t.worldW = c, n, w end
+    end
+    local tc, tn, tw = t.worldC, t.worldN, t.worldW
     if not (pn and tn) then
         UI.LogChange("arrow", "arrow", string.format(L["hidden: no world position (you: map %s %s; target: map %s %s)"], tostring(pmap), tostring(pn ~= nil), tostring(t.map), tostring(tn ~= nil)))
         a:Hide(); return
@@ -102,6 +121,7 @@ function UI.UpdateArrow()
     if pc ~= tc then
         UI.LogChange("arrow", "arrow", "shown: go to " .. tostring(t.zone) .. " (another continent)")
         a.pointer:Hide(); a.check:Hide()
+        a.shownYd = nil
         a.dist:SetText(L["|cff73bfffGo to "] .. t.zone .. "|r")
         a:Show()
         return
@@ -114,7 +134,7 @@ function UI.UpdateArrow()
         if C_Timer then C_Timer.After(0.2, go) else go() end
     end
     -- The game gives addons no height, so on the right floor you know it by the NPC: targeted or talking to you.
-    local withNpc = t.npc and UnitName and (UnitName("target") == t.npc or UnitName("npc") == t.npc)
+    local withNpc = t.npc and UnitName and (IsNpc("target", t.npc) or IsNpc("npc", t.npc))
     UI.LogChange("arrow", "arrow", dist < 10 and (t.lift and not withNpc and (L["shown: go "] .. (t.lift > 0 and "up " or "down ") .. math.abs(t.lift) .. " yd") or L["shown: you are here"])
         or L["shown: pointing"])
     if dist < 10 and t.lift and not withNpc then
@@ -122,14 +142,20 @@ function UI.UpdateArrow()
         a.pointer:Hide(); a.check:Hide()
         local tex = t.lift > 0 and "Interface\\Buttons\\Arrow-Up-Up" or "Interface\\Buttons\\Arrow-Down-Up"
         a.climb:SetTexture(tex); rawset(a.climb, "tex", tex); a.climb:Show()
+        a.shownYd = nil
         a.dist:SetText(string.format(t.lift > 0 and L["|cffffa040Go up: %d yd above you|r"] or L["|cffffa040Go down: %d yd below you|r"], math.abs(t.lift)))
     elseif dist < 10 then
         a.pointer:Hide(); a.check:Show()
+        a.shownYd = nil
         a.dist:SetText(L["|cff40ff40You are here|r"])
     else
         a.check:Hide()
         local speed = GetUnitSpeed and GetUnitSpeed("player") or 0
-        a.dist:SetText(string.format(L["%d yd  |cffffd100%s|r"], math.floor(dist + 0.5), DufforthTweaksHelperGuide.Eta(dist, speed)))
+        local yd = math.floor(dist + 0.5)
+        if a.shownYd ~= yd or a.shownSpeed ~= speed then -- the text only changes with the yards or your speed
+            a.shownYd, a.shownSpeed = yd, speed
+            a.dist:SetText(string.format(L["%d yd  |cffffd100%s|r"], yd, DufforthTweaksHelperGuide.Eta(yd, speed)))
+        end
         if facing then
             a.angle = rel
             a.pointer:SetRotation(rel)
@@ -231,6 +257,7 @@ end
 function UI.GuideTeardown()
     UI.wasOff = true
     if Gu.box then Gu.box:Hide() end
+    if UI.FindHideIfOff then UI.FindHideIfOff() end -- "Find my step" goes with the rest
     UI.ShowBars(); UI.target, UI.model = nil, nil
     if arrow then arrow:Hide() end
     pcall(UI.UpdateIcon)
@@ -546,7 +573,8 @@ function UI.StepMenu(i, anchor)
     for k = #options + 1, #m.rows do m.rows[k]:Hide() end
     m:SetHeight(8 + #options * 18)
     m:ClearAllPoints()
-    local x, y = GetCursorPosition and GetCursorPosition()
+    local x, y
+    if GetCursorPosition then x, y = GetCursorPosition() end
     local scale = UIParent.GetEffectiveScale and tonumber((UIParent:GetEffectiveScale())) or 1
     if x and y then m:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x / scale, y / scale)
     else m:SetPoint("TOPLEFT", anchor or UIParent, "TOPRIGHT", 4, 0) end

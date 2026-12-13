@@ -40,12 +40,33 @@ function Rx:Arg(r) return self.steps[r] and self.steps[r][Rs.S_ARG] or {} end
 
 -- ---- RestedXP's applies (GuideLoader.lua): "/" alternatives, "!" not, class (upper), race (Undead = Scourge),
 -- faction, a number = your level or above, the game ("FOREVER") ----
+-- The box builds a new model on every refresh, and what a tag says only changes with your class, race, faction or
+-- level: the answers (and each step's rows) are kept per route and dropped when one of those changes.
+local ctxOf = setmetatable({}, { __mode = "k" })
+function Rx:RxCtx()
+    local route, g = self.route, self.game
+    local who = self.whoNow
+    if not who then who = (g.who and g.who()) or {}; self.whoNow = who end
+    local level = g.level()
+    local c = ctxOf[route]
+    if not (c and c.class == who.class and c.race == who.race and c.faction == who.faction and c.level == level) then
+        c = { class = who.class, race = who.race, faction = who.faction, level = level, applies = {}, rows = {} }
+        ctxOf[route] = c
+    end
+    return c
+end
+
 function Rx:RxApplies(tag)
     if not tag or tag == "" then return true end
-    local g = self.game
-    local who = (g.who and g.who()) or {}
-    local class, race, faction = string.upper(who.class or ""), who.race or "", who.faction or "Horde"
-    local level = g.level()
+    local c = self:RxCtx()
+    local known = c.applies[tag]
+    if known == nil then known = self:RxAppliesNow(tag, c); c.applies[tag] = known end
+    return known
+end
+
+function Rx:RxAppliesNow(tag, c)
+    local class, race, faction = string.upper(c.class or ""), c.race or "", c.faction or "Horde"
+    local level = c.level
     local function one(alt)
         for word in string.gmatch(alt, "!?[%w]+") do
             local negate = string.sub(word, 1, 1) == "!"
@@ -80,15 +101,15 @@ end
 
 -- The rows of step n that are yours (line tags).
 function Rx:RxRows(n)
-    self.rowsOf = self.rowsOf or {}
-    if self.rowsOf[n] then return self.rowsOf[n] end
+    local cache = self:RxCtx().rows
+    if cache[n] then return cache[n] end
     local out, rec = {}, self:Rec(n)
     if rec and rec.a then
         for r = rec.a, rec.b do
             if self:RxApplies(self:Arg(r).lt) then out[#out + 1] = r end
         end
     end
-    self.rowsOf[n] = out
+    cache[n] = out
     return out
 end
 

@@ -50,7 +50,11 @@ end
 
 -- Whether you hold a shield: the item in your off hand is armor (class 4) of the shield kind (6).
 function W.HasShield()
-    if IsEquippedItemType and IsEquippedItemType(L["Shields"]) then return true end
+    local equipped = C_Item and C_Item.IsEquippedItemType
+    if equipped then
+        local ok, yes = pcall(equipped, L["Shields"])
+        if ok and yes == true then return true end
+    end
     local id = GetInventoryItemID and GetInventoryItemID("player", 17)
     if not id then return false end
     local info = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
@@ -208,12 +212,22 @@ function W.BuildLines(known, numbers, options)
     if known["Sunder Armor"] and (options.group or not hasRevenge) then defensive[#defensive + 1] = "Sunder Armor" end
     if #defensive > 0 and filler then defensive[#defensive + 1] = filler end
     Line(S.DEFENSIVE, defensive)
+    -- Mortal Strike stands alone: in a sequence "Mortal Strike,Heroic Strike" the Heroic Strike step
+    -- waits for 15 rage before Mortal Strike (30 rage, 6 s) is tried again, and the sequence keeps
+    -- its place between fights (38 of 83 logged Arms fights opened on Heroic Strike). Replay of
+    -- 33 logged solo fights: 52 Mortal Strikes instead of 38 (tests/addon/warrior_arms_sim.py).
+    local function BigSteps(big) return (filler and big ~= "Mortal Strike") and { big, filler } or { big } end
     local battleBig = S.BigAttack(known, S.BATTLE)
-    if battleBig then Line(S.BATTLE, filler and { battleBig, filler } or { battleBig })
+    -- Overpower (about 270 damage for 5 rage in the logs) only works right after a dodge, and a
+    -- refused try would take the press from Mortal Strike, so it waits for Shift (the icon says when).
+    if battleBig and known["Overpower"] and numbers[S.BATTLE] then
+        out[#out + 1] = "/cast [mod:shift,form:" .. numbers[S.BATTLE] .. "] Overpower"
+    end
+    if battleBig then Line(S.BATTLE, BigSteps(battleBig))
     elseif known["Execute"] then Line(S.BATTLE, { "Execute" })
     elseif known["Overpower"] then Line(S.BATTLE, { "Overpower" }) end
     local berserkerBig = S.BigAttack(known, S.BERSERKER)
-    if berserkerBig then Line(S.BERSERKER, filler and { berserkerBig, filler } or { berserkerBig })
+    if berserkerBig then Line(S.BERSERKER, BigSteps(berserkerBig))
     elseif known["Execute"] then Line(S.BERSERKER, { "Execute" }) end
 
     -- Off the global cooldown again.
@@ -234,7 +248,7 @@ function W.BuildLines(known, numbers, options)
 end
 
 -- The macro text, at most 255 characters: if it's longer, the least important lines go first.
-local DROP_FIRST = { "Bloodrage", "Rend", "Charge", "Battle Shout" }
+local DROP_FIRST = { "Bloodrage", "Rend", "[mod:shift", "Charge", "Battle Shout" }
 -- The AoE button is pressed once you're among the enemies, so Charge goes before the spells that hit them all.
 local DROP_FIRST_AOE = { "Bloodrage", "Charge", "Demoralizing Shout", "Battle Shout", "Sweeping Strikes" }
 W.DROP_FIRST_AOE = DROP_FIRST_AOE

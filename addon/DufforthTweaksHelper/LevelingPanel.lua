@@ -657,16 +657,16 @@ local Have = Lv.BagCount
 
 function Lv.ReadMerchant()
     local out = {}
-    if not (GetMerchantNumItems and GetMerchantItemInfo) then return out end
+    -- Forever: C_MerchantFrame.GetItemInfo(index) -> { price, stackCount, numAvailable, isPurchasable, hasExtendedCost, ... }
+    local get = C_MerchantFrame and C_MerchantFrame.GetItemInfo
+    if not (GetMerchantNumItems and get) then return out end
     for i = 1, GetMerchantNumItems() or 0 do
-        -- Newer clients return isPurchasable before isUsable and extendedCost; older ones don't.
-        local r = { GetMerchantItemInfo(i) }
-        local extended = r[8]
-        if extended == nil then extended = r[7] end
+        local ok, r = pcall(get, i)
+        r = ok and type(r) == "table" and r or {}
         local id = GetMerchantItemID and GetMerchantItemID(i)
         if not id and GetMerchantItemLink then id = tonumber(string.match(GetMerchantItemLink(i) or "", "item:(%d+)")) end
-        if id and type(r[3]) == "number" and r[3] > 0 and extended ~= true and r[6] ~= false and not out[id] then
-            out[id] = { index = i, price = r[3], bundle = r[4] or 1, available = r[5] or -1 }
+        if id and type(r.price) == "number" and r.price > 0 and r.hasExtendedCost ~= true and r.isPurchasable ~= false and not out[id] then
+            out[id] = { index = i, price = r.price, bundle = r.stackCount or 1, available = r.numAvailable or -1 }
         end
     end
     return out

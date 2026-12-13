@@ -13,6 +13,7 @@ import re
 
 import lupa.lua51 as L
 import pandas as pd
+import sv_thaw
 
 CAST = re.compile(r"^(-?\d+(?:\.\d+)?) (.+?) s:(\d) j:(\d) m:(-?\d+) p:(.*)$")
 JUDGEMENT_CD = 8.0  # improved by talent (user, 2026-12-02); Holy Strike is 10 s
@@ -26,7 +27,7 @@ def load(game):
     fights, casts = [], []
     for path in sorted(glob.glob(os.path.join(game, "WTF", "Account", "*", "SavedVariables", "DufforthTweaksHelper.lua"))):
         lua = L.LuaRuntime(unpack_returned_tuples=True)
-        lua.execute(open(path, encoding="utf-8", errors="replace").read())
+        sv_thaw.execute_saved(lua, path)
         db = lua.globals().DufforthTweaksHelperDB
         pal = db and db.paladin
         if pal is None:

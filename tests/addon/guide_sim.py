@@ -1134,12 +1134,13 @@ ui.execute("GU.Errands = SAVED_ERRANDS; GU.BackToStep()")
 # The item that starts a quest: on the item bar (one click uses it; Blizzard allows using items only from a click).
 ui.execute("SAVED_Q1 = DufforthTweaksHelperGuideData.quests[1]; local q = {} for k, v in pairs(SAVED_Q1) do q[k] = v end "
            "q[14] = 600; q[16] = { 'Old Letter', 'Boar', 10 }; DufforthTweaksHelperGuideData.quests[1] = q; "
-           "GetItemCount = function(id) return id == 600 and 1 or 0 end; InCombatLockdown = function() return false end; "
+           "C_Item = C_Item or {}; C_Item.GetItemCount = function(id) return id == 600 and 1 or 0 end; InCombatLockdown = function() return false end; "
            "SAVED = { DONE, LOG, LEVEL }; DONE, LOG, LEVEL = {}, {}, 1; GU.Refresh()")
 first = ui.eval("DufforthTweaksHelperGuideItemBar.buttons[1]")
+check("item quest: the guide knows the item is in your bags (C_Item.GetItemCount)", ui.eval("GU.adapter.hasItem(600)") is True and ui.eval("GU.adapter.hasItem(601)") is False)
 check("item quest: the item bar has the item in your bags", first.shown and first.attrs["item"] == "item:600"
       and ui.eval("DufforthTweaksHelperGuideItemBar.shown"), first.attrs and first.attrs["item"])
-ui.execute("GetItemCount = function() return 0 end; GU.Refresh()")
+ui.execute("C_Item.GetItemCount = function() return 0 end; GU.Refresh()")
 check("item quest: no item, no bar", not ui.eval("DufforthTweaksHelperGuideItemBar.shown"))
 ui.execute("DufforthTweaksHelperGuideData.quests[1] = SAVED_Q1; DONE, LOG, LEVEL = SAVED[1], SAVED[2], SAVED[3]; GU.Refresh()")
 

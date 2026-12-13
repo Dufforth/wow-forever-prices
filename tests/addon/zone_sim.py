@@ -140,6 +140,9 @@ check("real data: every Barrens quest fits level 13-18 and isn't Alliance", all(
     13 <= lua.eval(f"B.quests[{i}].data[3]") <= 18 and lua.eval(f"B.quests[{i}].data[5]") != "A" for i in range(1, int(lua.eval("#B.quests")) + 1)))
 check("real data: Barrens rares and monsters", lua.eval("#B.rares") > 0 and lua.eval("#B.mobs") > 0)
 check("real data: Stranglethorn, level 35: quests and monsters", lua.eval("#STV.quests") > 0 and lua.eval("#STV.mobs") > 0)
+lua.execute("C_Spell = { GetSpellTexture = function(id) if id == 133 then return 135812 end end }")
+check("spell icon: from C_Spell.GetSpellTexture (Forever has no GetSpellTexture global); unknown spell has none",
+      lua.eval("Z.SpellIcon(133)") == 135812 and lua.eval("Z.SpellIcon(999)") is None and lua.eval("Z.SpellIcon(nil)") is None)
 print("     Barrens 15:", lua.eval("TITLES(B.quests, 2)"))
 print("     hidden:", lua.eval("TITLES(REAL('The Barrens', 24, 'H', 1).starters, 2)"))
 sys.exit(1 if failed else 0)

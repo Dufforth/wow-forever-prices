@@ -1,0 +1,13 @@
+## Interface: 16001
+## Title: ForeverProbe (developer test, read-only)
+## Notes: One-time read-only test of the WoW Forever client. Turn it off when the window says Done.
+## Version: 1.0
+## SavedVariables: ForeverProbeDB
+ProbeNames.lua
+Probe.lua
+Q10.lua
+Checks.lua
+Mem.lua
+Hint.lua
+UI.lua
+Events.lua

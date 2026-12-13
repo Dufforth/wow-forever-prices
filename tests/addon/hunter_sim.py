@@ -30,9 +30,9 @@ UnitCreatureFamily = function() return "Bat" end
 UnitIsDead = function() return false end
 MANA = 80; UnitPower = function() return MANA end; UnitPowerMax = function() return 100 end
 MONGOOSE = false
-IsUsableSpell = function(n) if n == "Mongoose Bite" then return MONGOOSE end return true end
+C_Spell = C_Spell or {}; C_Spell.IsSpellUsable = function(n) if n == "Mongoose Bite" then return MONGOOSE end return true end
 NAMES = { [1] = "Hunter's Mark", [2] = "Summon Hawk", [3] = "Arcane Shot", [4] = "Mongoose Bite", [5] = "Auto Shot", [6] = "Aimed Shot" }
-GetSpellInfo = function(id) return NAMES[id] end
+C_Spell.GetSpellName = function(id) return NAMES[id] end
 MACROTEXT = { [121] = "#showtooltip\\n/castsequence reset=target Hunter's Mark,nil\\n/cast Arcane Shot", [122] = "/say hi" }
 GetNumMacros = function() return 0, 2 end
 GetMacroInfo = function(i) if MACROTEXT[i] then return "M" .. i, 1, MACROTEXT[i] end end
@@ -265,7 +265,7 @@ check("when the hawks run out (out of combat), the hawk goes first again", "rese
 lua.execute("""
 GetActionInfo = function(slot) if slot == 5 then return "macro", 130 end end
 GetActionText = function(slot) return slot == 5 and "DTH Button" or nil end
-GetSpellTexture = function(n) return "Interface\\\\Icons\\\\" .. tostring(n) end
+C_Spell.GetSpellTexture = function(n) return "Interface\\\\Icons\\\\" .. tostring(n) end
 ActionButton5 = CreateFrame("Button", "ActionButton5"); ActionButton5.action = 5
 ActionButton6 = CreateFrame("Button", "ActionButton6"); ActionButton6.action = 6
 """)
@@ -280,6 +280,14 @@ check("the picture shows", ov[0][1].shown, ov[0][1].shown)
 OB.DB().buttonIcon = False
 OB.ShowOnButtons(OB.Picks())
 check("option off: no picture", not ov[0][1].shown, ov[0][1].shown)
+# With the picture off, the ten-times-a-second step no longer works out the picks (it only hides the picture once).
+lua.execute("PICK_CALLS = 0; local real = DufforthTweaksHelperOneButton.Picks; DufforthTweaksHelperOneButton.Picks = function() PICK_CALLS = PICK_CALLS + 1; return real() end")
+for _ in range(20):
+    OB.Step()
+check("option off: 20 steps work out no picks", lua.eval("PICK_CALLS") == 0, lua.eval("PICK_CALLS"))
+OB.DB().buttonIcon = True
+OB.Step()
+check("option on again: the step works out the picks and shows the picture", lua.eval("PICK_CALLS") == 1 and ov[0][1].shown, lua.eval("PICK_CALLS"))
 
 print(f"{len(fails)} failed" if fails else "all passed")
 sys.exit(1 if fails else 0)

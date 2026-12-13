@@ -217,8 +217,8 @@ function Rx:RxToggleWhole(n)
     self.rxActive = nil
 end
 
--- At login, drop the other starts' RestedXP routes from memory (GuideData holds all six: about 60 MB of Lua memory,
--- 17.5 MB with one start kept). Their part names stay in data.pruned for the Guides menu; picking one needs a /reload.
+-- At login, drop the other starts' RestedXP routes from memory (GuideData holds all six as text and builds a route's
+-- tables the first time it is read: tools/build_addon_guide.py; about 57 MB if all six were built). Their part names stay in data.pruned for the Guides menu; picking one needs a /reload.
 -- Questline guides (not RestedXP routes) stay. Returns how many routes this call dropped.
 function Guide.PruneRoutes(data, keep)
     local routes = data and data.routes
@@ -232,6 +232,7 @@ function Guide.PruneRoutes(data, keep)
         local route = routes[name]
         data.pruned[name] = { parts = route.parts or {}, races = route.races }
         routes[name] = nil
+        if data.text then data.text[name] = nil end -- a route not yet built: its text goes too
     end
     return #drop
 end
@@ -418,8 +419,14 @@ function Rx:ToggleStep(i)
 end
 
 -- Sections: RestedXP's parts ("1-6 Durotar"), their first and last rows.
+local sectionsOf = setmetatable({}, { __mode = "k" }) -- per route: parts never change, models are rebuilt on every refresh
 function Rx:Sections()
     if self.sections then return self.sections end
+    local kept = sectionsOf[self.route]
+    if kept and kept.rx == self.route.rx and kept.parts == self.route.parts and kept.steps == #self.steps then
+        self.sections, self.sectionOf = kept.out, kept.of
+        return kept.out
+    end
     local out, byPart = {}, {}
     for n, rec in ipairs(self.route.rx) do
         if rec.a then
@@ -439,5 +446,6 @@ function Rx:Sections()
         for i = sec.first, sec.last do self.sectionOf[i] = k end
     end
     self.sections = out
+    sectionsOf[self.route] = { rx = self.route.rx, parts = self.route.parts, steps = #self.steps, out = out, of = self.sectionOf }
     return out
 end

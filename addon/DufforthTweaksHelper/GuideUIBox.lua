@@ -71,6 +71,8 @@ local function Flat(parent, text, width, height, icon)
     return b
 end
 
+Gu.Flat = Flat -- the small flat button, for the other guide files
+
 function Gu.SetOn(b, on)
     local mark = rawget(b, "check") -- a check box row in the Menu
     if mark then mark:SetShown(on and true or false); return end
@@ -80,6 +82,7 @@ end
 local function Tip(b, text)
     b:SetScript("OnEnter", function(self)
         local inMenu = Gu.box and Gu.box.tools and self:GetParent() == Gu.box.tools
+        if Gu.box and self == Gu.box.menuButton and Gu.box.tools:IsShown() then return end
         GameTooltip:SetOwner(self, inMenu and "ANCHOR_LEFT" or "ANCHOR_TOP") -- a menu row's tip beside the menu, not over it
         GameTooltip:SetText(type(text) == "function" and text() or text, 1, 1, 1, 1, true)
         GameTooltip:Show()
@@ -326,7 +329,7 @@ function Gu.Box()
     -- for on/off, < value > for sizes, so each row says what it is and whether it's on.
     f.tools = CreateFrame("Frame", nil, f, "BackdropTemplate")
     f.tools:SetPoint("TOPRIGHT", f.menuButton, "BOTTOMRIGHT", 0, -2); f.tools:SetWidth(TOOLS_W)
-    f.tools:SetFrameStrata("DIALOG")
+    f.tools:SetFrameStrata("FULLSCREEN_DIALOG") -- unit frames drew through it
     if f.tools.SetClampedToScreen then f.tools:SetClampedToScreen(true) end
     if f.tools.SetBackdrop then
         f.tools:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
@@ -391,6 +394,10 @@ function Gu.Box()
     -- Were the strip's < > and Best buttons.
     f.bestRow = MenuRow("plain", L["Best step for my level"])
     f.bestRow:SetScript("OnClick", function() f.tools:Hide(); UI.GoRecommended() end)
+    -- Where you left off, from the quests you did (GuideFind.lua); runs only when pressed.
+    f.findRow = MenuRow("plain", L["Find my step"])
+    f.findRow:SetScript("OnClick", function() f.tools:Hide(); if UI.FindOpen then UI.FindOpen() end end)
+    Tip(f.findRow, L["Looks at the quests you have done and finds where you left off in the route. It shows the part and step first and moves nothing until you press Continue."])
     f.arrowToggle = MenuRow("toggle", L["Waypoint arrow"])
     f.worldToggle = MenuRow("toggle", L["Show step numbers on world map"])
     f.miniToggle = MenuRow("toggle", L["Show step numbers on minimap"])
@@ -424,6 +431,12 @@ function Gu.Box()
     f.combatToggle = MenuRow("toggle", L["Hide in combat"])
     f.dungeonToggle = MenuRow("toggle", L["Hide in dungeons"])
     f.tools:SetHeight(-y + 6)
+    local widest = 0
+    for _, child in ipairs({ f.tools:GetChildren() }) do
+        local label = rawget(child, "label")
+        if label then widest = math.max(widest, tonumber((label:GetUnboundedStringWidth())) or 0) end
+    end
+    f.tools:SetWidth(math.max(TOOLS_W, math.ceil(widest) + 44))
     local function Stepper(b, key, list, default, after)
         local function go(dir)
             Gu.DB()[key] = UI.StepIn(list, Gu.DB()[key] or default, dir)
@@ -465,12 +478,13 @@ function Gu.Box()
     Tip(f.linesToggle, L["Lines on the world map joining your step's points, in walking order (needs the world map numbers on)."])
     Tip(f.vendorToggle, L["At a vendor: sells your gray items and repairs your gear by itself. Hold Shift while opening the vendor to skip it once."])
     f.menuButton:SetScript("OnClick", function()
+        GameTooltip:Hide() -- it covered the Menu
         if f.tools:IsShown() then f.tools:Hide() else f.guideMenu:Hide(); f.tools:Show() end
     end)
     Tip(f.menuButton, L["Guides, best step, auto quests, arrow and map numbers."])
     f.guideMenu = CreateFrame("Frame", nil, f, "BackdropTemplate")
     f.guideMenu:SetPoint("TOPRIGHT", f.menuButton, "BOTTOMRIGHT", 0, -2); f.guideMenu:SetSize(230, 20) -- re-anchored as a fly-out
-    f.guideMenu:SetFrameStrata("DIALOG")
+    f.guideMenu:SetFrameStrata("FULLSCREEN_DIALOG")
     if f.guideMenu.SetBackdrop then
         f.guideMenu:SetBackdrop({ bgFile = WHITE, edgeFile = WHITE, edgeSize = 1 })
         f.guideMenu:SetBackdropColor(Gu.WINDOW_BG[1], Gu.WINDOW_BG[2], Gu.WINDOW_BG[3], 0.98); f.guideMenu:SetBackdropBorderColor(Gu.EDGE[1], Gu.EDGE[2], Gu.EDGE[3], 1)

@@ -36,8 +36,8 @@ def to_python(value):
 def read_saved(path):
     import lupa.lua51 as L
     lua = L.LuaRuntime(unpack_returned_tuples=True)
-    with open(path, encoding="utf-8", errors="replace") as handle:
-        lua.execute(handle.read())
+    import sv_thaw
+    sv_thaw.execute_saved(lua, path)
     db = lua.globals().DufforthTweaksHelperDB
     return to_python(db) if db is not None else {}
 

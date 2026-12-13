@@ -625,8 +625,11 @@ function Cons.BuildPanel(parent, width)
     panel = parent
     panel.title = parent:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     panel.title:SetPoint("TOPLEFT", 8, -4)
+    panel.title:SetJustifyH("LEFT")
+    if DufforthTweaksHelper.OneRow then DufforthTweaksHelper.OneRow(panel.title, parent, width - 184) end
     panel.legend = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     panel.legend:SetPoint("TOPLEFT", 8, -22); panel.legend:SetWidth(width - 16); panel.legend:SetJustifyH("LEFT")
+    if DufforthTweaksHelper.OneRow then DufforthTweaksHelper.OneRow(panel.legend, parent, width - 16) end
     panel.legend:SetText(L["Only what helps your class. |cff40ff40Recommended|r: the set to use together. Hover for why; at the AH, Search opens it."])
     panel.empty = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     panel.empty:SetPoint("TOPLEFT", 12, TOP - 8); panel.empty:SetWidth(width - 24); panel.empty:SetJustifyH("LEFT")

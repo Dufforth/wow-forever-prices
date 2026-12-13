@@ -119,6 +119,11 @@ function S.Features()
             tip = L["For every class: keeps the DTH Button macro up to date and shows the next-spell icon. Off: it stops rewriting the macro, so you can edit it yourself, and the icon hides."],
             get = function() return ob.On() and true or false end, set = function(on) ob.SetOn(on) end }
     end
+    local hh = DufforthTweaksHelperHealthHint
+    if hh and hh.On and hh.TIPS then
+        list[#list + 1] = { key = "healthHint", label = L["Health hints (low health heal, finisher)"], tip = hh.TIPS.switch,
+            get = function() return hh.On() end, set = function(on) S.SetOn("healthHint", on); hh.Refresh() end }
+    end
     for _, f in ipairs(list) do
         if not f.get then
             local key = f.key

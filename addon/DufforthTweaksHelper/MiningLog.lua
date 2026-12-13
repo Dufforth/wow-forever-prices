@@ -135,7 +135,9 @@ function Log.Unit(unit)
     local spot = npc and Log.Here()
     if not spot then return end
     local class = UnitClassification and UnitClassification(unit)
-    Record(spot).mobs[npc] = { name = UnitName(unit), level = UnitLevel(unit),
+    local name, level = UnitName(unit), UnitLevel(unit)
+    if Secret(name) or Secret(level) or Secret(class) then return end -- hidden in combat: nothing to keep
+    Record(spot).mobs[npc] = { name = name, level = level,
         elite = (class == "elite" or class == "rareelite" or class == "worldboss") or nil }
 end
 
@@ -156,14 +158,31 @@ function Log.Stats(spot)
     return out
 end
 
-local events = CreateFrame("Frame")
-for _, e in ipairs({ "LOOT_OPENED", "PLAYER_TARGET_CHANGED", "UPDATE_MOUSEOVER_UNIT", "NAME_PLATE_UNIT_ADDED" }) do
-    pcall(events.RegisterEvent, events, e)
+-- Logging runs only while Mining is a tab of the window (the Menu's own tab list); it was taken out of the window on
+-- 2026-12-06, so by default nothing is registered and no timer runs. Without the Menu loaded (tests), it runs.
+function Log.Active()
+    local kit = DufforthTweaksHelperMenuKit
+    if not (kit and kit.TABS) then return true end
+    for _, name in ipairs(kit.TABS) do if name == "Mining" then return true end end
+    return false
 end
+
+local events = CreateFrame("Frame")
+Log.events = events
+local started
+function Log.Sync()
+    if started or not Log.Active() then return end
+    started = true
+    for _, e in ipairs({ "LOOT_OPENED", "PLAYER_TARGET_CHANGED", "UPDATE_MOUSEOVER_UNIT", "NAME_PLATE_UNIT_ADDED" }) do
+        pcall(events.RegisterEvent, events, e)
+    end
+    if C_Timer and C_Timer.NewTicker then C_Timer.NewTicker(TICK, function() pcall(Log.Tick) end) end
+end
+pcall(events.RegisterEvent, events, "PLAYER_LOGIN")
 events:SetScript("OnEvent", function(_, event, unit)
-    if event == "LOOT_OPENED" then pcall(Log.Loot)
+    if event == "PLAYER_LOGIN" then pcall(Log.Sync)
+    elseif event == "LOOT_OPENED" then pcall(Log.Loot)
     elseif event == "PLAYER_TARGET_CHANGED" then pcall(Log.Unit, "target")
     elseif event == "UPDATE_MOUSEOVER_UNIT" then pcall(Log.Unit, "mouseover")
     else pcall(Log.Unit, unit) end
 end)
-if C_Timer and C_Timer.NewTicker then C_Timer.NewTicker(TICK, function() pcall(Log.Tick) end) end

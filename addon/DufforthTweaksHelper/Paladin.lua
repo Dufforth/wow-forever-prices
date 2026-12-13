@@ -5,7 +5,7 @@
 --  * a castsequence step moves only when its spell is cast (a refused one stays).
 -- Judgement does NOT use up the Seal on Forever (user, 2026-12-02), and a Seal lasts 30 seconds. A macro
 -- can't see buffs or time, so Holy Strike (10 s cooldown) is the clock: the sequence casts the Seal again
--- after the 4th Holy Strike (about 31 s later). The addon rewrites the macro out of combat to match the
+-- after the 3rd Holy Strike (about 23-27 s later, just before it fades). The addon rewrites the macro out of combat to match the
 -- time your Seal has left: fewer Holy Strikes before the next Seal, none once it has faded. Judgement
 -- (8 s, talent) is off the global cooldown, so one press casts both when both are ready.
 -- Hammer of Justice, a self heal and Consecration sit on modifiers (Shift, Ctrl, Alt; the icon asks for
@@ -29,7 +29,8 @@ local AURAS = { "Retribution Aura" } -- damage button: never Devotion (user, 202
 local BLESSINGS = { "Blessing of Might" }
 local HEAL_BELOW, LAY_BELOW = 35, 15 -- percent of your health
 local SEAL_SECONDS, SEAL_MARGIN, JUDGEMENT_SECONDS = 30, 2, 8 -- a Seal lasts 30 seconds; Judgement debuff (estimate)
-local STRIKE_SECONDS, SEAL_STRIKES = 10, 4 -- the Seal comes back after this many Holy Strikes
+-- Logs (2026-12-08): the 3rd Holy Strike of a long fight lands at a median 27 s, the 4th at 42 s.
+local STRIKE_SECONDS, SEAL_STRIKES = 10, 3 -- the Seal comes back after this many Holy Strikes
 P.OFF_GCD = { ["Judgement"] = true } -- cast 0.9 s after a Seal in the logs: not on the global cooldown
 local ON_SWING = {}
 
@@ -53,6 +54,8 @@ function P.IsPaladin()
     return class == "PALADIN"
 end
 
+local SEAL_WARN = 3 -- seconds before the end the warning comes: one global cooldown plus reaction
+local SEAL_REFRESH = 8 -- seconds left under which the next fight starts with a new Seal
 local function Lockdown() return InCombatLockdown and InCombatLockdown() end
 local Plain = W.Plain
 local SpellName = W.SpellName
@@ -131,7 +134,7 @@ function P.BuildLines(known, options)
         out[#out + 1] = "/castsequence [nocombat,target=player] reset=300 " .. table.concat(prep, ",") .. ",nil"
     end
 
-    -- The fight. With Holy Strike: a loop of one Seal and four strikes, starting where your Seal is now.
+    -- The fight. With Holy Strike: a loop of one Seal and three strikes, starting where your Seal is now.
     local strikes = math.min(options.strikes or 0, SEAL_STRIKES)
     local fight
     if seal and known["Holy Strike"] then
@@ -271,8 +274,6 @@ function P.JudgementUp()
     return P.judgeAt ~= nil and GetTime() - P.judgeAt < JUDGEMENT_SECONDS
 end
 
--- Holy Strikes that fit before your Seal fades (the first at the pull, then every 10 s): the Seal is due
--- after them. 0: it has faded, cast it first.
 -- Out of combat the Seal's aura is readable with its end time: more exact than the last cast, and the only
 -- source after a /reload with a Seal already up.
 function P.ReadSealTime()
@@ -289,13 +290,15 @@ function P.ReadSealTime()
     end
 end
 
+-- Holy Strikes before the Seal is due, on the safe side: Holy Strike is often still cooling at the pull and
+-- comes later than every 10 s, so a Seal with little time left is cast again right away.
 function P.SealStrikes()
     P.ReadSealTime()
     if not P.SealUp() then return 0 end
     if not P.sealAt then return SEAL_STRIKES end
     local left = SEAL_SECONDS - (GetTime() - P.sealAt)
-    local strikes = math.ceil((left - 1.5 - SEAL_MARGIN) / STRIKE_SECONDS) + 1
-    return math.max(1, math.min(SEAL_STRIKES, strikes))
+    if left < SEAL_REFRESH then return 0 end
+    return math.max(1, math.min(SEAL_STRIKES, math.ceil((left - SEAL_REFRESH) / STRIKE_SECONDS) + 1))
 end
 
 -- Out of combat, once a second: the Seal has less time left, so the macro needs rewriting.
@@ -375,10 +378,12 @@ function P.OwnKeyPrompt(facts, ready, casting, health, enemies, sealGone, noAura
     if noAura and not facts.inCombat and known["Retribution Aura"] then
         return "Retribution Aura", L["|cffff3030Put up Retribution Aura|r"]
     end
-    -- It faded in a fight and the macro (locked in combat, no Holy Strike yet) has no Seal: Judgement stops without it.
+    -- It faded in a fight and the macro (locked in combat) has not reached its Seal step: Judgement stops without it.
     if facts.inCombat and sealGone then
         local seal = P.SealName(known, DB().righteous)
-        if seal and ready(seal) then return seal, L["|cffff3030Seal is down: cast it|r"] end
+        if seal and ready(seal) then
+            return seal, sealGone == "fading" and L["|cffff3030Seal is fading: cast it|r"] or L["|cffff3030Seal is down: cast it|r"]
+        end
     end
     if facts.inCombat and (enemies or 0) >= 2 and known["Consecration"] and ready("Consecration") then
         return "Consecration", L["|cffff3030Two or more enemies: hold Alt and press|r"]
@@ -403,9 +408,29 @@ function P.IconPick()
     return spell, ready, note
 end
 
+-- false: fine. "fading": under 3 seconds left. true: gone. In a fight the game hides auras from addons, so
+-- the time comes from your last Seal cast (out of combat the buff's own end time, P.ReadSealTime).
+function P.SealState()
+    if P.SealUp(SEAL_WARN) then return false end
+    return P.SealUp(0) and "fading" or true
+end
+
+-- A sound once per Seal, in a fight, when it is about to end or is missing. The addon cannot cast it: a macro
+-- can't be changed in combat and has no buff or time condition.
+local warnedFor
+function P.SealWarn()
+    if not (OB.On() and P.IsPaladin() and UnitAffectingCombat("player")) then return false end
+    if not P.SealName((P.state.known or {}), DB().righteous) or P.SealUp(SEAL_WARN) then return false end
+    local key = P.sealAt or 0
+    if warnedFor == key then return false end
+    warnedFor = key
+    if PlaySound then pcall(PlaySound, (SOUNDKIT and SOUNDKIT.RAID_WARNING) or 8959, "Master") end
+    return true
+end
+
 function P.IconPrompt()
     return P.OwnKeyPrompt(P.Facts(), SpellReady, W.TargetCasting(), HealthPercent(), W.EnemyCount(),
-        (P.state.strikes or 0) > 0 and not (P.state.known or {})["Holy Strike"] and not P.SealUp(0),
+        P.SealState(),
         UnitExists("target") and UnitCanAttack("player", "target") and not UnitIsDead("target") and not P.HasAura("Retribution Aura"))
 end
 
@@ -530,7 +555,7 @@ OB.Register("PALADIN", {
         tip = L["Seal of Command hits harder and costs more mana; Righteousness is cheaper. Off: the button uses Seal of Command once you know it."],
         get = function() return DB().righteous end,
         set = function(on) DB().righteous = on; P.state.body = nil; P.SafeUpdate() end } },
-    help = L["|cffffd100How to use it:|r 1. Click |cffffd100Put it on my cursor|r. 2. Drop it on your action bar. 3. Press only that key in fights: each press casts Judgement (8 s) and Holy Strike (10 s) together when ready, and the Seal again after the 4th Holy Strike (about 31 s), once it has faded.\nHold |cffffd100Shift|r for Hammer of Justice, |cffffd100Ctrl|r to heal yourself, |cffffd100Alt|r for Consecration (the icon asks for it with 2 or more enemies). Lay on Hands stays on its own key. Retribution Aura and your Blessing go up out of combat when they fit in the macro, else the icon asks for the aura."],
+    help = L["|cffffd100How to use it:|r 1. Click |cffffd100Put it on my cursor|r. 2. Drop it on your action bar. 3. Press only that key in fights: each press casts Judgement (8 s) and Holy Strike (10 s) together when ready, and the Seal again after the 3rd Holy Strike (about 25 s), just before it fades.\nHold |cffffd100Shift|r for Hammer of Justice, |cffffd100Ctrl|r to heal yourself, |cffffd100Alt|r for Consecration (the icon asks for it with 2 or more enemies). Lay on Hands stays on its own key. Retribution Aura and your Blessing go up out of combat when they fit in the macro, else the icon asks for the aura."],
     preview = function() return P.state.lines and (L["The macro:\n"] .. table.concat(P.state.lines, "\n")) or "" end,
 })
 
@@ -538,7 +563,7 @@ local function StartClock()
     local elapsed, sinceCheck = 0, 0
     local ticker = CreateFrame("Frame")
     local sample = P.Guard("sample", P.Sample)
-    local checkSeal = P.Guard("seal state", P.CheckSealState)
+    local checkSeal = P.Guard("seal state", function() P.CheckSealState(); P.SealWarn() end)
     ticker:SetScript("OnUpdate", function(_, delta)
         elapsed = elapsed + delta
         sinceCheck = sinceCheck + delta

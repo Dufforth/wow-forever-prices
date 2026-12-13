@@ -95,6 +95,15 @@ end
 -- went two levels without Execute (2026-11-12), so this says it at level-up, on login and here.
 
 -- spells = {{level, name, rank, cost}}; known = { [name] = rank }. -> list of rows, total cost.
+-- A spell's icon from Forever's C_Spell.GetSpellTexture; nil when unknown or hidden.
+function Zone.SpellIcon(id)
+    local get = C_Spell and C_Spell.GetSpellTexture
+    if not (get and id) then return nil end
+    local ok, icon = pcall(get, id)
+    if not ok or (issecretvalue and issecretvalue(icon)) then return nil end
+    return icon
+end
+
 function Zone.ToTrain(spells, level, known)
     local out, total = {}, 0
     for _, s in ipairs(spells or {}) do
@@ -285,7 +294,7 @@ function Zone.ShowTrainNotice(t)
     local tr = t.trainers[1]
     f.title:SetText(string.format(L["%d new spell%s to train (%s)"], #t.rows, #t.rows == 1 and "" or "s", money))
     f.body:SetText(table.concat(names, ", ") .. (tr and ("  |cffaaaaaa" .. tr[3] .. "|r") or ""))
-    f.icon:SetTexture((GetSpellTexture and GetSpellTexture(t.rows[1][2])) or "Interface\\Icons\\INV_Misc_Book_09")
+    f.icon:SetTexture(Zone.SpellIcon(t.rows[1][2]) or "Interface\\Icons\\INV_Misc_Book_09")
     f.full = Zone.TrainMessage(t)
     f:Show()
     if C_Timer then C_Timer.After(30, function() if f:IsShown() and not f:IsMouseOver() then f:Hide() end end) end
@@ -504,7 +513,7 @@ local function Draw()
             line.name:SetText("|cffffd100" .. r.header .. "|r"); line.sub:SetText(r.closed and "" or (r.note or ""))
         elseif r then
             DufforthTweaksHelper.StyleRow(line, "child")
-            local spellIcon = r.kind == "train" and GetSpellTexture and GetSpellTexture(r.data[2]) or nil
+            local spellIcon = r.kind == "train" and Zone.SpellIcon(r.data[2]) or nil
         local icon = spellIcon or Icon(r.item) or (r.kind == "quest" and "Interface\\GossipFrame\\AvailableQuestIcon")
             or (r.kind == "train" and "Interface\\Icons\\INV_Misc_Book_09") or "Interface\\Icons\\INV_Misc_QuestionMark"
             line.icon:Show(); line.icon:SetTexture(icon)
@@ -618,6 +627,7 @@ function Zone.BuildPanel(parent, width)
     panel.status:SetPoint("TOPRIGHT", -8, -6); panel.status:SetJustifyH("RIGHT")
     panel.legend = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     panel.legend:SetPoint("TOPLEFT", 8, -22); panel.legend:SetWidth(width - 16); panel.legend:SetJustifyH("LEFT")
+    if DufforthTweaksHelper.OneRow then DufforthTweaksHelper.OneRow(panel.legend, parent, width - 16) end
     panel.legend:SetText(L["What's worth doing around you, for your level. Click a row for a map pin; hover for details."])
     panel.empty = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     panel.empty:SetPoint("TOPLEFT", 12, TOP - 8); panel.empty:SetWidth(width - 24); panel.empty:SetJustifyH("LEFT")

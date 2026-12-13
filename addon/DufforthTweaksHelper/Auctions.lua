@@ -87,10 +87,22 @@ function A.Created(auctionID)
         posted = now, ends = now + p.hours * 3600 }
 end
 
+-- Mails that are not sales or expiries. The subject (inbox) or the game's chat line says which one.
+local OTHER = {
+    { "won", "AUCTION_WON_MAIL_SUBJECT", "Auction won: %s", "ERR_AUCTION_WON_S", "You won an auction for %s" },
+    { "outbid", "AUCTION_OUTBID_MAIL_SUBJECT", "Outbid on %s", "ERR_AUCTION_OUTBID_S", "You have been outbid on %s." },
+    { "cancelled", "AUCTION_REMOVED_MAIL_SUBJECT", "Auction canceled: %s" },
+}
+local function Bump(c, kind)
+    c.other = c.other or {}
+    local o = c.other[kind] or { n = 0 }
+    o.n, c.other[kind] = o.n + 1, o
+end
+
 function A.Cancelled(auctionID)
     local c = Mine()
     for k = #c.list, 1, -1 do
-        if auctionID and auctionID ~= 0 and c.list[k].id == auctionID then table.remove(c.list, k) end
+        if auctionID and auctionID ~= 0 and c.list[k].id == auctionID then table.remove(c.list, k); Bump(c, "cancelled") end
     end
 end
 
@@ -216,6 +228,9 @@ end
 
 -- The game's own "A buyer has been found" line, while that character is online. Its sold mail comes later.
 function A.Buyer(message)
+    for _, k in ipairs(OTHER) do
+        if k[4] and MailItem(Plain(message), _G[k[4]] or k[5]) then Bump(Mine(), k[1]); return end
+    end
     local name = MailItem(Plain(message), ERR_AUCTION_SOLD_S or "A buyer has been found for your auction of %s.")
     if not name then return end
     local c = Mine()
@@ -263,7 +278,7 @@ function A.ReadMail()
     local expiredText = AUCTION_EXPIRED_MAIL_SUBJECT or "Auction expired: %s"
     local soldText = AUCTION_SOLD_MAIL_SUBJECT or "Auction successful: %s"
     local shown, total = GetInboxNumItems()
-    local sold, expired = {}, {}
+    local sold, expired, other, soldBy = {}, {}, {}, nil
     for i = 1, shown or 0 do
         local _, _, _, subject, _, _, daysLeft = GetInboxHeaderInfo(i)
         subject = Plain(subject)
@@ -271,11 +286,19 @@ function A.ReadMail()
         if name then
             local mail = name .. "\n" .. qty
             sold[mail] = (sold[mail] or 0) + 1
+            soldBy = math.min(soldBy or math.huge, Now() + math.floor((Plain(daysLeft) or A.MAIL_DAYS) * DAY))
         else
             name = MailItem(subject, expiredText)
             if name then
                 expired[name] = expired[name] or {}
                 table.insert(expired[name], Plain(daysLeft) or A.MAIL_DAYS)
+            end
+            for _, k in ipairs(OTHER) do
+                if MailItem(subject, _G[k[2]] or k[3]) then
+                    local o = other[k[1]] or { n = 0 }
+                    local by = Now() + math.floor((Plain(daysLeft) or A.MAIL_DAYS) * DAY)
+                    o.n, o.by, other[k[1]] = o.n + 1, math.min(o.by or by, by), o
+                end
             end
         end
     end
@@ -306,6 +329,12 @@ function A.ReadMail()
         end
     end
     c.mail = seen
+    if partial then
+        for kind, o in pairs(c.other or {}) do
+            if not other[kind] or other[kind].n < o.n then other[kind] = o end
+        end
+    end
+    c.other, c.soldBy = other, soldBy
     if not partial then
         -- The whole inbox was read: what ended and has no mail here was already taken, and so was old sale money.
         for _, e in ipairs(c.list) do
@@ -328,7 +357,7 @@ function A.Forget(key)
     for k = #(c.list or {}), 1, -1 do
         if A.IsExpired(c.list[k], now) then table.remove(c.list, k) end
     end
-    c.sales = nil
+    c.sales, c.other, c.soldBy = nil, nil, nil
     if c.mail then c.mail.sold = {} end
 end
 
@@ -340,6 +369,12 @@ function A.Summary(data, now)
     local out = { up = 0, expired = 0, ended = 0, money = 0, soon = 0, known = data ~= nil, items = {} }
     for _, n in pairs(data and data.mail and data.mail.sold or {}) do out.money = out.money + n end
     out.money = out.money + #(data and data.sales or {})
+    for _, k in ipairs(OTHER) do
+        local o = data and data.other and data.other[k[1]]
+        out[k[1]] = o and (not o.by or o.by > now) and o.n or 0
+        out[k[1] .. "By"] = o and o.by or nil
+    end
+    out.soldBy = data and data.soldBy or nil
     for k = #(data and data.list or {}), 1, -1 do
         local e = data.list[k]
         if A.IsExpired(e, now) and now - (e.ends or now) > A.MAIL_DAYS * DAY then
@@ -351,6 +386,7 @@ function A.Summary(data, now)
         if e.collected then
         elseif A.IsExpired(e, now) then
             if e.mailed then out.expired = out.expired + 1 else out.ended = out.ended + 1 end
+            if e.mailBy then out.expiredBy = math.min(out.expiredBy or e.mailBy, e.mailBy) end
         else
             out.up = out.up + 1
             if e.ends - now <= A.SOON then out.soon = out.soon + 1 end
@@ -367,7 +403,9 @@ function A.AlertsOn()
     local S = DufforthTweaksHelperSettings
     return not S or S.On("auctionAlerts")
 end
-function A.Waiting(row) return A.AlertsOn() and row.expired + row.ended + row.money > 0 end
+function A.Waiting(row)
+    return A.AlertsOn() and row.expired + row.ended + row.money + (row.won or 0) + (row.outbid or 0) + (row.cancelled or 0) > 0
+end
 
 -- Every character the Alts tab knows. With `top`, the ones to log in for come first, then the soonest to end.
 function A.Rows(me, now, top)
@@ -422,6 +460,17 @@ end
 function A.RowTip(row, now)
     local R = DufforthTweaksHelperRested
     local lines = { row.char }
+    local function kind(n, color, text, by)
+        if (n or 0) <= 0 then return end
+        lines[#lines + 1] = R.Paint(color, string.format(text, n))
+        if by then lines[#lines + 1] = string.format(L["   Pick up the mail before %s"], When(by)) end
+    end
+    kind(row.money, "good", L["Money in the mail: %d sales"], row.soldBy)
+    kind(row.expired, "full", L["Expired items in the mail: %d"], row.expiredBy)
+    kind(row.ended, "soon", L["Ended, not read yet (sold or expired): %d"])
+    kind(row.won, "good", L["Auctions won, in the mail: %d"], row.wonBy)
+    kind(row.outbid, "soon", L["Outbid, money back in the mail: %d"], row.outbidBy)
+    kind(row.cancelled, "soon", L["Cancelled auctions in the mail: %d"], row.cancelledBy)
     if not row.known then
         lines[#lines + 1] = L["Visit the AH on this character once"]
     elseif #row.items == 0 then
@@ -443,120 +492,8 @@ function A.RowTip(row, now)
         end
     end
     if #row.items > 12 then lines[#lines + 1] = string.format(L["and %d more"], #row.items - 12) end
-    if row.money > 0 then lines[#lines + 1] = R.Paint("good", string.format(L["Money in the mail: %d sales"], row.money)) end
     if A.Waiting(row) then lines[#lines + 1] = L["Right-click: forget what is waiting (already picked up)."] end
     return table.concat(lines, "\n")
-end
-
--- ---- The section of the Alts tab ----
-function A.Height(rows) return 34 + ROW_H * rows end
-
--- Returns redraw(top, fit): draws from y = top with at most `fit` rows, and says how tall it came out.
-function A.BuildSection(page, inner, changed)
-    local R = DufforthTweaksHelperRested
-    local title = R.Line(page, "GameFontNormal", 12, 0, inner - 116) -- the sort button is at the right
-    local toggle = CreateFrame("Button", nil, page)
-    toggle:SetSize(110, 14)
-    local toggleText = R.Line(toggle, "GameFontHighlightSmall", 0, 0, 110, "RIGHT")
-    toggle:SetScript("OnClick", function()
-        DufforthTweaksHelperDB.auctionsOnTop = not A.OnTop()
-        changed()
-    end)
-    toggle:SetScript("OnEnter", function(self)
-        R.Tip(self, L["On: characters with expired auctions are listed first, here and in the rested table. Click to change."])
-    end)
-    toggle:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
-    local cols = { { key = "class", min = 18, j = "LEFT", title = "" },
-        { key = "char", min = 80, j = "LEFT", title = L["Character"] },
-        { key = "up", min = 24, j = "CENTER", title = L["Up"] },
-        { key = "next", min = 46, j = "RIGHT", title = L["Next ends"] },
-        { key = "state", min = 80, j = "LEFT", title = L["What to do"] } }
-    local heads = {}
-    for _, c in ipairs(cols) do heads[c.key] = R.Line(page, "GameFontDisableSmall", 12, 0, c.min, c.j) end
-    local rows = {}
-    for k = 1, A.MAX_ROWS do
-        local r = CreateFrame("Button", nil, page)
-        r:SetSize(inner + 4, ROW_H - 2)
-        r.band = r:CreateTexture(nil, "BACKGROUND"); r.band:SetAllPoints()
-        r.classIcon = r:CreateTexture(nil, "OVERLAY"); r.classIcon:SetSize(16, 16); r.classIcon:SetPoint("TOPLEFT", 4, -1)
-        r.cells = {}
-        for _, c in ipairs(cols) do r.cells[c.key] = R.Line(r, "GameFontHighlight", 4, -2, c.min, c.j) end
-        r:SetScript("OnEnter", function(self) R.Tip(self, rawget(self, "tip")) end)
-        r:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
-        if r.RegisterForClicks then r:RegisterForClicks("RightButtonUp") end
-        r:SetScript("OnClick", function(self)
-            local key = rawget(self, "key")
-            if key then A.Forget(key); changed() end
-        end)
-        r:Hide()
-        rows[k] = r
-    end
-
-    return function(top, fit)
-        local now = Now()
-        local list = A.Rows(R.Key(), now, A.OnTop())
-        local shown = math.max(0, math.min(#list, fit, A.MAX_ROWS))
-        title:SetPoint("TOPLEFT", 12, top)
-        title:SetText(shown < #list and string.format(L["Auctions (%d of %d shown)"], shown, #list) or L["Auctions"])
-        toggle:SetPoint("TOPLEFT", 12 + inner - 110, top)
-        toggleText:SetText(A.OnTop() and L["Expired first: on"] or L["Expired first: off"])
-
-        local widths, cells = {}, {}
-        for _, c in ipairs(cols) do
-            heads[c.key]:SetText(shown > 0 and c.title or "")
-            widths[c.key] = R.TextWidth(heads[c.key])
-        end
-        for k = 1, shown do
-            local row = list[k]
-            local state
-            if not row.known then
-                state = R.Paint("low", L["Visit the AH on this character once"])
-            elseif A.Waiting(row) then
-                local parts = {}
-                if row.money > 0 then parts[#parts + 1] = R.Paint("good", string.format(L["%d sold"], row.money)) end
-                if row.expired > 0 then parts[#parts + 1] = R.Paint("full", string.format(L["%d expired"], row.expired)) end
-                if row.ended > 0 then parts[#parts + 1] = R.Paint("soon", string.format(L["%d ended"], row.ended)) end
-                state = L["Mail:"] .. " " .. table.concat(parts, ", ")
-            elseif row.soon > 0 and A.AlertsOn() then
-                state = R.Paint("soon", string.format(L["%d expire within 1 h"], row.soon))
-            else
-                state = R.Paint("low", row.up > 0 and L["Nothing yet"] or L["Nothing listed."])
-            end
-            cells[k] = { class = "", char = row.char, up = row.known and tostring(row.up) or "",
-                next = row.next and R.Paint(row.next <= A.SOON and "soon" or "low", R.Duration(row.next)) or "",
-                state = state }
-            for _, c in ipairs(cols) do
-                local fs = rows[k].cells[c.key]
-                fs:SetText(cells[k][c.key])
-                widths[c.key] = math.max(widths[c.key], R.TextWidth(fs))
-            end
-        end
-        local tableW = R.Fit(cols, widths, inner)
-        for _, c in ipairs(cols) do
-            heads[c.key]:SetPoint("TOPLEFT", c.x, top - 18); heads[c.key]:SetWidth(c.w)
-        end
-        for k = 1, A.MAX_ROWS do
-            local r, row = rows[k], list[k]
-            if k <= shown then
-                r:SetPoint("TOPLEFT", 8, top - 34 - (k - 1) * ROW_H); r:SetSize(tableW + 8, ROW_H - 2)
-                for _, c in ipairs(cols) do
-                    r.cells[c.key]:SetPoint("TOPLEFT", c.x - 8, -2); r.cells[c.key]:SetWidth(c.w)
-                end
-                if row.expired > 0 then r.band:SetColorTexture(0.55, 0.12, 0.12, 0.35)
-                elseif row.ended > 0 then r.band:SetColorTexture(0.45, 0.36, 0.05, 0.30)
-                elseif row.money > 0 then r.band:SetColorTexture(0.12, 0.45, 0.18, 0.30)
-                elseif row.soon > 0 then r.band:SetColorTexture(0.45, 0.36, 0.05, 0.30)
-                elseif row.me then r.band:SetColorTexture(0.30, 0.55, 0.90, 0.14)
-                else r.band:SetColorTexture(1, 1, 1, k % 2 == 0 and 0.03 or 0) end
-                R.SetClassIcon(r.classIcon, row.class)
-                r.key, r.tip = row.key, A.RowTip(row, now)
-                r:Show()
-            else
-                r:Hide()
-            end
-        end
-        return A.Height(shown)
-    end
 end
 
 -- ---- Events ----

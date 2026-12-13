@@ -1,0 +1,3 @@
+-- Texts. Code writes L["English text"]; another language only replaces the words, so a missing one shows English.
+local _, ns = ...
+ns.L = setmetatable({}, { __index = function(_, text) return text end })

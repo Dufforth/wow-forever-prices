@@ -3,6 +3,12 @@
 (title, levels, chain, giver and turn-in places, objectives) and the map IDs for map pins.
 
     python tools/build_addon_guide.py addon/DufforthTweaksHelper/GuideData.lua
+
+The three RestedXP starts (six routes with their dungeon variants) are about 13 MB as text but 57 MB as Lua tables, and
+a character follows one. So each of those routes is written as a short entry (races, parts, subgroups) plus its steps
+and step records as one long string; the entry builds its tables from the string the first time `steps` or `rx` is read
+(see LAZY_LOADER below). The game's tables are the same as before, only built on demand. `--flat` writes the old
+all-tables file, which the test compares against.
 """
 import json
 import sys
@@ -30,6 +36,39 @@ def value(v):
     raise TypeError(type(v))
 
 
+def long_string(text):
+    """`text` as a Lua long string ([==[ ... ]==]) with enough = signs that it cannot end early."""
+    assert "\r" not in text and "\0" not in text, "a long string cannot hold these"
+    level = 2
+    while "]" + "=" * level + "]" in text:
+        level += 1
+    bar = "=" * level
+    return f"[{bar}[" + text + f"]{bar}]"
+
+
+# Each lazy route's `steps` and `rx` are built from its text on first use, then the text is dropped. A route taken out
+# of data.routes (Guide.PruneRoutes) also drops its text. loadstring and the route's own table are all it needs.
+LAZY_LOADER_HEAD = "DufforthTweaksHelperGuideData.text = {"
+LAZY_LOADER_TAIL = """}
+do
+  local data = DufforthTweaksHelperGuideData
+  for name, text in pairs(data.text) do
+    local route = data.routes[name]
+    setmetatable(route, { __index = function(t, key)
+      if key ~= "steps" and key ~= "rx" then return nil end
+      local chunk = data.text[name]
+      if not chunk then return nil end
+      local fn, err = loadstring("return " .. chunk)
+      local full = fn and fn()
+      if type(full) ~= "table" then data.routeError = tostring(err or "route text unreadable"); return nil end
+      rawset(t, "steps", full.steps); rawset(t, "rx", full.rx)
+      data.text[name] = nil
+      return rawget(t, key)
+    end })
+  end
+end"""
+
+
 def slim(step, quests):
     """The step without the text the addon doesn't read: pick-ups, hand-ins and objectives are written from the quest
     data (18 routes made the file too big with it)."""
@@ -41,7 +80,7 @@ def slim(step, quests):
     return step
 
 
-def lua(data):
+def lua(data, lazy=True):
     quests = {int(k): v for k, v in data["quests"].items()}
     extras = dict(data["extras"])
     extras["dungeonOf"] = {int(k): v for k, v in extras.get("dungeonOf", {}).items()}  # looked up by quest ID
@@ -64,8 +103,15 @@ def lua(data):
         "  spirit = " + value(data.get("spirit", [])) + ",",
         "  routes = {",
     ]
+    texts = {}
     for start, route in data["routes"].items():
         rxp = ", rxp = true" if route.get("base") == "RestedXP" else ""  # exactly RestedXP's steps: none skipped
+        if lazy and "rx" in route:
+            head = f"    [{value(start)}] = {{ races = {value(route['races'])}{rxp}"
+            lines.append(head + ", parts = " + value(route.get("parts", [])) + ", subs = " + value(route.get("subs", [])) + " },")
+            texts[start] = ("{steps={" + ",".join(value(slim(step, quests)) for step in route["steps"]) + "},rx={"
+                            + ",".join(value(rec) for rec in route["rx"]) + "}}")
+            continue
         lines.append(f"    [{value(start)}] = {{ races = {value(route['races'])}{rxp}, steps = {{")
         lines += ["      " + value(slim(step, quests)) + "," for step in route["steps"]]
         if "rx" in route:  # RestedXP's step records for the step engine (Guide.lua Rx*), and its part names
@@ -77,17 +123,23 @@ def lua(data):
     lines += [f"    [{qid}] = {value(q)}," for qid, q in sorted(quests.items())]
     lines.append("  },")
     lines.append("}")
+    if texts:
+        lines.append(LAZY_LOADER_HEAD)
+        for name, text in texts.items():
+            lines.append(f"  [{value(name)}] = {long_string(text)},")
+        lines.append(LAZY_LOADER_TAIL)
     return "\n".join(lines) + "\n"
 
 
-def main(out):
+def main(out, lazy=True):
     data = json.loads((ROOT / "catalog" / "route.json").read_text(encoding="utf-8"))
-    text = lua(data)
+    text = lua(data, lazy)
     Path(out).write_text(text, encoding="utf-8")
     print(f"{out}: {len(data['quests'])} quests, {sum(len(r['steps']) for r in data['routes'].values())} steps, {len(text) // 1024} KB")
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
+    args = [a for a in sys.argv[1:] if a != "--flat"]
+    if len(args) != 1:
         sys.exit(__doc__)
-    main(sys.argv[1])
+    main(args[0], "--flat" not in sys.argv)

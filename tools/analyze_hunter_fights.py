@@ -13,6 +13,7 @@ import re
 
 import lupa.lua51 as L
 import pandas as pd
+import sv_thaw
 
 SHARED_CD = 6.0      # Summon Hawk and Arcane Shot share it (user, 2026-11-25)
 HAWK_SECONDS = 18.0
@@ -28,7 +29,7 @@ def load(game):
     fights, macros = [], {}
     for path in sorted(glob.glob(os.path.join(game, "WTF", "Account", "*", "SavedVariables", "DufforthTweaksHelper.lua"))):
         lua = L.LuaRuntime(unpack_returned_tuples=True)
-        lua.execute(open(path, encoding="utf-8", errors="replace").read())
+        sv_thaw.execute_saved(lua, path)
         db = lua.globals().DufforthTweaksHelperDB
         hunter = db and db.hunter
         if hunter is None:

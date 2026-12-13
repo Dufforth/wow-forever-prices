@@ -100,8 +100,13 @@ end
 function V.BuildSettings(_, parent)
     local o = V.DB()
     local y = -6
-    Line(parent, y, L["Numbers on your action bar spells: one cast's expected damage or heal, with your bonuses, talents and crit. Hover a spell for the details."], "GameFontHighlightSmall"):SetWidth(480)
-    y = y - 32
+    local width = (DufforthTweaksHelperMenuKit and DufforthTweaksHelperMenuKit.PAGE_WIDTH or 504) - 24
+    local function Note(text, top) -- wraps inside the window; returns where the next control starts
+        local fs = Line(parent, top, text, "GameFontHighlightSmall")
+        fs:SetWidth(width)
+        return top - math.max(20, math.ceil(tonumber((fs:GetStringHeight())) or 24)) - 8
+    end
+    y = Note(L["Numbers on your action bar spells: one cast's expected damage or heal, with your bonuses, talents and crit. Hover a spell for the details."], y)
     y = Check(parent, y, L["Show spell values on the action bars"], L["Off: no numbers on your buttons."],
         function() return o.show end, function(on) o.show = on; V.MarkDirty() end)
     local size = Line(parent, y - 4, string.format(L["Text size: %d"], o.size))
@@ -110,14 +115,15 @@ function V.BuildSettings(_, parent)
         size:SetText(string.format(L["Text size: %d"], o.size))
         V.Restyle()
     end
-    Button(parent, "-", 24, 110, y, L["Smaller numbers"], function() setSize(-1) end)
-    Button(parent, "+", 24, 138, y, L["Bigger numbers"], function() setSize(1) end)
+    Button(parent, "-", 24, 180, y, L["Smaller numbers"], function() setSize(-1) end)
+    Button(parent, "+", 24, 208, y, L["Bigger numbers"], function() setSize(1) end)
     y = y - ROW
     Line(parent, y - 4, L["Damage colour"])
-    local dSw = Swatch(parent, 110, y - 2, "damage", L["Click to choose the colour of damage numbers."])
-    Line(parent, y - 4, L["Heal colour"]):SetPoint("TOPLEFT", 150, y - 4)
-    local hSw = Swatch(parent, 230, y - 2, "heal", L["Click to choose the colour of heal numbers."])
-    Button(parent, L["Default colours"], 110, 262, y, nil, function()
+    local dSw = Swatch(parent, 130, y - 2, "damage", L["Click to choose the colour of damage numbers."])
+    Line(parent, y - 4, L["Heal colour"]):SetPoint("TOPLEFT", 170, y - 4)
+    local hSw = Swatch(parent, 300, y - 2, "heal", L["Click to choose the colour of heal numbers."])
+    y = y - ROW
+    Button(parent, L["Default colours"], 140, 12, y, nil, function()
         local d = V.DEFAULTS
         o.damage, o.heal = { d.damage[1], d.damage[2], d.damage[3] }, { d.heal[1], d.heal[2], d.heal[3] }
         dSw.tex:SetColorTexture(o.damage[1], o.damage[2], o.damage[3])
@@ -133,8 +139,7 @@ function V.BuildSettings(_, parent)
         V.Restyle()
     end)
     y = y - ROW - 8
-    Line(parent, y, L["The next-spell icon belongs to the One-button helper: turn it on or off in Features. It works the same for every class."], "GameFontHighlightSmall"):SetWidth(480)
-    y = y - 32
+    y = Note(L["The next-spell icon belongs to the One-button helper: turn it on or off in Features. It works the same for every class."], y)
     local key = DufforthTweaksHelper and DufforthTweaksHelper.CharacterKey and DufforthTweaksHelper.CharacterKey() or "?"
     Line(parent, y - 4, V.LogSummary(key), "GameFontHighlightSmall")
 end

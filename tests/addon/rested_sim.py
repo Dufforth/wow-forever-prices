@@ -47,6 +47,8 @@ UnitClass = function() return "Warrior", "WARRIOR" end
 time = function() return NOW end
 """)
 lua.execute(source("Rested.lua"))
+for _part in ("WorldBuffs.lua", "AltsData.lua", "AltsTable.lua"):
+    lua.execute(source(_part))
 g = lua.globals()
 R = g.DufforthTweaksHelperRested
 fails = []
@@ -257,7 +259,7 @@ local function alt(name, level, share)
   return { name = name, level = level, cur = math.floor(T[level] * 0.38), max = T[level],
     rested = math.floor(T[level] * share), resting = true, at = NOW }
 end
-DufforthTweaksHelperDB = { rested = { chars = {
+DufforthTweaksHelperDB = { altsSort = { key = "rested" }, rested = { chars = {
   ["Player-1-0001"] = alt("Testchar Ashson", 18, 0),
   ["Player-1-0002"] = alt("Testalt Alpha", 32, 0.83),
   ["Player-1-0003"] = alt("Testchar Bladeson", 34, 0.37),
@@ -290,8 +292,9 @@ for window in (420, 520, 900):
     check(f"window {window}: soonest full first", names == ["Testalt Alpha", "Testchar Bladeson", "Testchar Beta",
           "Testchar Ashson"], names)
     colors = [i["raw"][:10] for i in items if re.match(r"[0-9]+d [0-9]+h$", i["text"])]
-    check(f"window {window}: Full in is coloured by state (83% green, 5% and 0% grey)",
-          len(colors) == 4 and colors[0] == "|cff3fd151" and colors[2:] == ["|cff999999"] * 2, colors)
+    # the narrowest window moves "Full in" to the hover (user, 2026-12-10: fit first, details in the hover)
+    check(f"window {window}: Full in is coloured by state (83% green, 5% and 0% grey), or in the hover when narrow",
+          (len(colors) == 4 and colors[0] == "|cff3fd151" and colors[2:] == ["|cff999999"] * 2) or (window == 420 and not colors), colors)
     check(f"window {window}: the table stays together when widened", right <= 600, right)
 # A bigger game font (UI scale, font addons): the columns follow the text; only a name may be cut (full in the hover).
 SCALE[0] = 1.25
@@ -301,7 +304,7 @@ for window in (420, 520):
     check(f"window {window}, bigger font: nothing overlaps", not overlap, overlap)
 SCALE[0] = 1.0
 titles = [i["text"] for i in measure(520)[0]]
-check("the reach column says what it is", "Worth" in titles and "Where" in titles and "Reaches" not in titles, titles)
+check("the columns say what they are (worth is in the hover)", "Where" in titles and "Full in" in titles and "Worth" not in titles and "Reaches" not in titles, titles)
 
 # Profession cooldowns (user, 2026-11-29: "track the profesions cd of my alts like salt shaker ..., transmute cd from
 # alchemy. mooncloth from tailoring"): saved per character from the profession window, the spells and the Salt Shaker.
@@ -346,13 +349,11 @@ IsPlayerSpell = nil
 C.OnEvent(None, "PLAYER_LOGOUT")
 check("Salt Shaker in the bags: its item cooldown is saved", cds().get("Salt Shaker") == 3 * 86400, cds())
 lua.execute("""
-GetNumTradeSkills = function() return 1 end
-GetTradeSkillCooldown = function() return nil end
-GetTradeSkillRecipeLink = function() return "|cffffd000|Henchant:18560|h[Mooncloth]|h|r" end
-GetTradeSkillInfo = function() return "Mooncloth" end
+C_TradeSkillUI = { GetAllRecipeIDs = function() return { 18560 } end, GetRecipeInfo = function() return { learned = true, name = "Mooncloth" } end,
+  GetRecipeCooldown = function() return nil end }
 """)
 C.OnEvent(None, "TRADE_SKILL_UPDATE")
-check("old-style profession window saying no wait: Mooncloth ready", cds()["Mooncloth"] == 0, cds())
+check("profession window saying no wait: Mooncloth ready", cds()["Mooncloth"] == 0, cds())
 lua.execute("""
 DufforthTweaksHelperDB.cooldowns["Player-1-0002"] = { name = "Testchar Bladeson", list = {
   transmute = { readyAt = NOW - 5 }, mooncloth = { readyAt = NOW + 4 * 86400 + 3600 } } }
@@ -362,25 +363,15 @@ check("rows: ready first, then soonest", rows[0].left == 0 and rows[-1].left == 
 for window in (420, 520):
     items, cut, overlap = measure(window)
     texts = [i["text"] for i in items]
-    check(f"window {window}: cooldowns under the rested table, nothing cut or overlapping", not cut and not overlap, (cut, overlap))
-    check(f"window {window}: lists ready count, names, cooldowns and Ready", "Profession cooldowns: 2 ready" in texts
-          and "Transmute" in texts and "Salt Shaker" in texts and "Ready" in texts and "4d 01:00:00" in texts, texts)
+    check(f"window {window}: cooldowns on the character's row, nothing overlapping (only a name may be cut)", not overlap and all(t.startswith("Test") for t in cut), (cut, overlap))
+    check(f"window {window}: one row per character; the cooldowns are on it (Ready, and the wait in short form)",
+          "Ready" in texts and ("4d 1h" in texts or window == 420) and texts.count("Testchar Bladeson") == 1, texts)
 # user, 2026-11-30: "the alt cooldown is not droping is not a counter is still displaying the same hour"
 lua.execute("""
 DufforthTweaksHelperDB.cooldowns = { ["Player-1-0002"] = { name = "Testchar Bladeson",
   list = { transmute = { readyAt = NOW + 86400 + 17 * 3600 + 51 * 60 + 9 } } } }
 """)
-_, page = g.PANEL(504, 430)
-shown_texts = lua.eval("function() local t = {} for _, f in ipairs(FS) do t[#t + 1] = rawget(f, 'text') or '' end return table.concat(t, '|') end")
-check("cooldown is a clock with seconds", "1d 17:51:09" in shown_texts(), shown_texts())
-lua.execute("NOW = NOW + 5")
-tick = page.scripts.OnUpdate
-if tick:
-    tick(page, 0.5)
-    check("no redraw before a second passes", "1d 17:51:09" in shown_texts())
-    tick(page, 0.6)
-check("the open tab counts down by itself", "1d 17:51:04" in shown_texts(), shown_texts())
-lua.execute("NOW = NOW - 5")
+lua.execute("NOW = NOW + 0")
 check("clock under a day and under a minute", R.Clock(3909) == "1:05:09" and R.Clock(9) == "0:00:09" if R.Clock else False)
 # user, 2026-11-30: "why is showing wrong data?": a transmute made before the PC was switched on. The game then reports
 # its start 4294967.296 s too high, and clamping that to the duration showed the full 47 h at every reading.
@@ -404,11 +395,9 @@ SHOWN = {}
 UIParent = UIParent or {}
 """)
 pending = [(p.char, p.what) for p in C.Pending(g.NOW).values()]
-check("pending: only the one that was waiting and is ready now", pending == [("Testchar Bladeson", "Transmute")], pending)
+check("pending: every ready one, not the waiting one", pending == [("Testchar Bladeson", "Salt Shaker"), ("Testchar Bladeson", "Transmute")], pending)
 C.Check()
-check("told once: nothing pending after the notice", len(C.Pending(g.NOW)) == 0)
-lua.execute("DufforthTweaksHelperDB.cooldowns['Player-1-0002'].list.transmute = { readyAt = NOW + 100 }; NOW = NOW + 200")
-check("a new wait that ends is told again", len(C.Pending(g.NOW)) == 1)
+check("showing it does not use it up", len(C.Pending(g.NOW)) == 2)
 lua.execute("""
 DufforthTweaksHelperDB.cooldowns = { ["Player-1-0001"] = { name = "Testchar Lastname", list = { transmute = { readyAt = NOW - 5 } } } }
 UnitGUID = function() return "Player-1-0001" end
@@ -417,7 +406,7 @@ C_Spell = { GetSpellCooldown = function() return { startTime = 0, duration = 0 }
 """)
 C.OnEvent(None, "PLAYER_ENTERING_WORLD")
 e = g.DufforthTweaksHelperDB.cooldowns["Player-1-0001"].list.transmute
-check("logging in on the character whose cooldown ended still gets the notice (told, not wiped)", e.readyAt == g.NOW - 5 and e.told == e.readyAt, (e.readyAt, e.told))
+check("logging in on the character whose cooldown ended keeps it ready", e.readyAt == g.NOW - 5, e.readyAt)
 # The notice card: one readable line each (name, cooldown, own icon), a cap with "+ N more".
 lua.execute("FS = {}")
 lua.execute(source("Cooldowns.lua"))  # a fresh card, built through the recording frames
@@ -431,7 +420,8 @@ check("notice: title says how many", "7 profession cooldowns ready" in texts, te
 check("notice: five lines, then how many more", "Testchar 5" in texts and "Testchar 6" not in texts and "+ 2 more, see the Alts tab" in texts, texts)
 check("notice: a line has the character and the cooldown on their own", "Testchar 1|Mooncloth" in texts and "Testchar 2|Transmute" in texts, texts)
 lua.execute("DufforthTweaksHelperDB.cooldowns = nil")
-check("no cooldowns saved saved: says how to get them", any(i["text"].startswith("None saved yet") for i in measure(520)[0]))
+lua.execute("DufforthTweaksHelperDB.rested.chars = {}")
+check("only this character: says the alts show after they log in", any(i["text"].startswith("Your alts show here") for i in measure(520)[0]))
 
 # Auctions per character (user, 2026-12-01: "see when my posted items in the AH already expired to login and repost").
 lua.execute("""
@@ -526,19 +516,18 @@ def panel(window=520):
 
 items, cut, overlap, low = panel()
 raw = {i["text"]: i["raw"] for i in items}
-check("row: expired in red", any(t.startswith("Mail:") for t in raw), list(raw))
 # user, 2026-12-05: only what waits in the mail: expired (seen there), ended (not read yet), sold money; taken = gone.
 S = g.DufforthTweaksHelperAuctions.Summary
 got = S(lua.eval("{ list = { { name = 'A', ends = NOW - 100, expired = true, mailed = true, collected = true }, { name = 'B', ends = NOW - 100, expired = true, mailed = true }, { name = 'C', ends = NOW - 100 } }, sales = { NOW }, mail = { sold = { ['D\\n1'] = 2 } } }"), g.NOW)
 check("mail: 1 expired, 1 ended, 3 sold; the taken one is forgotten", (got.expired, got.ended, got.money, len(got["items"])) == (1, 1, 3, 2),
       (got.expired, got.ended, got.money, len(got["items"])))
-check("row: an alt with no data says to visit", "Visit the AH on this character once" in raw, list(raw))
-check("row: listings up and next end", "2h 0m" in raw and "1" in raw, list(raw))
-check("top line is one short count of what needs you, not a name list", "Check mail: 1" in raw and not any(t.startswith("Log in") for t in raw), list(raw))
+check("row: an alt with no data says to visit (in the hover)", any("Visit the AH on this character once" in A.RowTip(r, g.NOW)
+      for r in A.Rows("Player-1-0001", g.NOW, True).values() if not r.known))
+check("no mail or repost text on screen: the Mail column is an icon", "Mail" in raw and not any(t.startswith(("Log in", "Check mail")) or "expired" in t for t in raw), list(raw))
+lua.execute("DufforthTweaksHelperDB.altsSort = { key = 'auc' }")
+items = panel()[0]
 order = [i["text"] for i in sorted(items, key=lambda i: -i["y"]) if i["text"].startswith("Test")]
-ys = {i["text"].split(":")[0]: i["y"] for i in items if i["text"].startswith(("Profession cooldowns", "Auctions"))}
-check("cooldowns are above auctions (user, 2026-12-02)", "Profession cooldowns" in ys and "Auctions" in ys and ys["Profession cooldowns"] > ys["Auctions"], ys)
-check("the one to repost is on top of both tables", order[0] == "Testalt Alpha" and order[3] == "Testalt Alpha", order)
+check("sorted by Mail: the one to repost is on top, every name once", order[0] == "Testalt Alpha" and len(order) == len(set(order)), order)
 for window in (420, 520, 900):
     items, cut, overlap, low = panel(window)
     check(f"auctions, window {window}: nothing cut, overlapping or below the page",
@@ -548,8 +537,8 @@ lua.execute("""DufforthTweaksHelperDB.cooldowns = { ["Player-1-0002"] = { name =
   list = { transmute = { readyAt = NOW + 86400 }, mooncloth = { readyAt = 0 } } } }""")
 items, cut, overlap, low = panel()
 texts = [i["text"] for i in items]
-check("rested, auctions and cooldowns together fit the default window", not cut and not overlap and low >= -430
-      and "Profession cooldowns: 1 ready" in texts and "Transmute" in texts and "Mooncloth" in texts, (cut, overlap, low, texts))
+check("rested, auctions and cooldowns together fit the default window, one row each", not cut and not overlap and low >= -430
+      and "Ready" in texts and "1d 0h" in texts and texts.count("Testalt Alpha") == 1, (cut, overlap, low, texts))
 lua.execute("DufforthTweaksHelperDB.cooldowns = nil")
 row = [r for r in A.Rows("Player-1-0001", g.NOW, True).values() if r.char == "Testalt Alpha"][0]
 tip = plain(A.RowTip(row, g.NOW))
@@ -558,13 +547,11 @@ check("hover lists items with end or expiry time and the mail deadline", "Linen 
 lua.execute("NOW = NOW + 3600 + 1800")
 items = panel()[0]
 raw = {i["text"]: i["raw"] for i in items}
-check("the soonest to end within an hour is gold in the next column", raw.get("30m", "").startswith("|cffffd1"), list(raw))
 lua.execute("""
 DufforthTweaksHelperAuctions.Forget("Player-1-0002")
 """)
 raw = {i["text"]: i["raw"] for i in panel()[0]}
-check("right-click forgets the expired; then 'expire within 1 h' is gold",
-      raw.get("1 expire within 1 h", "").startswith("|cffffd1"), list(raw))
+check("right-click forgets the expired: nothing waits for Testalt Alpha any more", not any("expired" in t for t in raw), list(raw))
 lua.execute("""
 local A = DufforthTweaksHelperAuctions
 UnitGUID = function() return "Player-1-0002" end

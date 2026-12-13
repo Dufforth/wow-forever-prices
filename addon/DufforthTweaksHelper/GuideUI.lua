@@ -42,7 +42,8 @@ function UI.CharData()
     local db = Gu.DB()
     local key = UnitGUID and UnitGUID("player")
     if not key or key == "" then
-        local n, last = UnitName and UnitName("player")
+        local n, last
+        if UnitName then n, last = UnitName("player") end
         key = tostring(n) .. " " .. tostring(last or "")
     end
     db.chars = db.chars or {}
@@ -61,6 +62,14 @@ end
 
 -- ---- The game, as the model needs it ----
 -- (declared in the shared table: Gu.logCache)
+
+-- How many of an item you carry (Forever has only C_Item.GetItemCount; the old global is gone). 0 when it can't be read.
+local function ItemCount(id)
+    local get = C_Item and C_Item.GetItemCount
+    local ok, n = pcall(get or error, id)
+    if not ok or (issecretvalue and issecretvalue(n)) then return 0 end
+    return tonumber(n) or 0
+end
 
 local function LogIds()
     if Gu.logCache then return Gu.logCache end
@@ -132,7 +141,7 @@ function UI.GameAdapter()
             end
             return total > 0 and have >= total
         end,
-        hasItem = function(id) return GetItemCount ~= nil and (GetItemCount(id) or 0) > 0 end,
+        hasItem = function(id) return ItemCount(id) > 0 end,
         price = function(id)
             local market = DufforthTweaksHelper and DufforthTweaksHelper.MarketName and DufforthTweaksHelper.MarketName()
             local p = market and DufforthTweaksHelperPrices and DufforthTweaksHelperPrices[market]
@@ -184,10 +193,9 @@ function UI.Hearth()
         if CAPITALS[bind] then home = bind end
     end
     if not home then return nil end
-    if not GetItemCount or (GetItemCount(HEARTHSTONE) or 0) == 0 then return home, false end
+    if ItemCount(HEARTHSTONE) == 0 then return home, false end
     local start, duration = 0, 0
-    if C_Container and C_Container.GetItemCooldown then start, duration = C_Container.GetItemCooldown(HEARTHSTONE)
-    elseif GetItemCooldown then start, duration = GetItemCooldown(HEARTHSTONE) end
+    if C_Container and C_Container.GetItemCooldown then start, duration = C_Container.GetItemCooldown(HEARTHSTONE) end
     return home, (tonumber(start) or 0) == 0 or (tonumber(duration) or 0) == 0
 end
 

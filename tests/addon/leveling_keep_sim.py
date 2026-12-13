@@ -25,7 +25,7 @@ MOCK = r"""
 time = function() return 1000 end
 SlashCmdList = {}
 DEFAULT_CHAT_FRAME = { AddMessage = function() end }
-GetItemInfo = function() end
+C_Item = C_Item or {}; C_Item.GetItemInfo = function() end
 function CreateFrame() local f = {}; function f:RegisterEvent() end; function f:SetScript() end; return f end
 GetRealmName = function() return "Realm" end
 UnitName = function() return "Testchar" end

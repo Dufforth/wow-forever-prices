@@ -119,21 +119,37 @@ function W.TrackGear()
     return W.gearId
 end
 
--- Talent points per tree, "Arms 10 / Fury 0 / Protection 7". Classic returns (name, icon, points,
--- ...), newer clients (id, name, description, icon, points, ...): the name is the first text and the
--- points the first number up to 61 after it.
+-- Talent points per tree, "Arms 10 / Fury 0 / Protection 7" (every class's fight log uses this). The points come from the
+-- shared reader Grind.ReadTalents (C_SpecializationInfo.GetSpecializationInfo, the call Forever's own talent window makes)
+-- and the tree names from the same call; "?" only when the game gives no talent data. The old GetTalentTabInfo path stays
+-- for clients that still have it (Classic returns (name, icon, points, ...), newer ones (id, name, description, icon, points, ...)).
+local function TreeName(tab)
+    local info = C_SpecializationInfo and C_SpecializationInfo.GetSpecializationInfo
+    if type(info) ~= "function" then return nil end
+    local ok, _, name = pcall(info, tab, false, false)
+    name = ok and S.Plain(name) or nil
+    return type(name) == "string" and name or nil
+end
+
 function W.TalentText()
+    local Grind = DufforthTweaksHelperGrind
+    local ok, points, exact = pcall(function() if Grind and Grind.ReadTalents then return Grind.ReadTalents() end end)
+    if ok and type(points) == "table" and exact then
+        local parts = {}
+        for tab = 1, #points do parts[#parts + 1] = (TreeName(tab) or (L["Tree "] .. tab)) .. " " .. points[tab] end
+        return table.concat(parts, " / ")
+    end
     if not (GetNumTalentTabs and GetTalentTabInfo) then return "?" end
     local parts = {}
     for tab = 1, GetNumTalentTabs() or 0 do
         local values = { GetTalentTabInfo(tab) }
-        local name, points
+        local name, pts
         for i = 1, #values do
             local v = S.Plain(values[i])
             if not name and type(v) == "string" then name = v
-            elseif name and not points and type(v) == "number" and v >= 0 and v <= 61 then points = v end
+            elseif name and not pts and type(v) == "number" and v >= 0 and v <= 61 then pts = v end
         end
-        parts[#parts + 1] = (name or (L["Tree "] .. tab)) .. " " .. (points or "?")
+        parts[#parts + 1] = (name or (L["Tree "] .. tab)) .. " " .. (pts or "?")
     end
     return #parts > 0 and table.concat(parts, " / ") or "?"
 end
@@ -397,6 +413,7 @@ function W.LogHit(name, amount)
     fight.hitBy[name] = (fight.hitBy[name] or 0) + (tonumber(S.Plain(amount)) or 0)
 end
 
+local tickFacts = {} -- refilled each tick: building a new facts table 10 times a second was about 1.9 KB a call
 function W.LogTick(seconds)
     if not fight then return end
     fight.ticked = fight.ticked + seconds
@@ -404,7 +421,7 @@ function W.LogTick(seconds)
     if W.BuffLeft(S.SHOUT) then fight.shoutUp = fight.shoutUp + seconds end
     local enemies = W.EnemyCount()
     if enemies > fight.mostEnemies then fight.mostEnemies = enemies end
-    W.lastPrediction = (W.Pick(S.HintFacts(), W.HintKind(enemies)))
+    W.lastPrediction = (W.Pick(S.HintFacts(tickFacts), W.HintKind(enemies)))
 end
 
 -- Keeps the icon's copy of the castsequence steps in line with the game (see SequenceNext).

@@ -35,9 +35,7 @@ function CreateFrame(kind, name, ...)
   return f
 end
 ITEMS = {}
-GetItemCount = function(id) return ITEMS[id] or 0 end
-GetItemIconByID = nil
-GetItemIcon = function(id) return "icon" .. id end
+C_Item = { GetItemCount = function(id) return ITEMS[id] or 0 end, GetItemIconByID = function(id) return "icon" .. id end }
 LOCKED = false
 InCombatLockdown = function() return LOCKED end
 NOTE = "Low, but it starts a chain up to level 16: worth doing."
@@ -413,7 +411,37 @@ def bars():
     check("guide closed: bars hidden", ev("not ITEMBAR() and not TARGETBAR()") is True)
 
 
+def multi_returns():
+    """Two-value game calls kept whole (lint, 2026-12-11): the right-click menu opens at the mouse; the login line has race and class."""
+    ui = runtime()
+    ev, run = ui.eval, ui.execute
+    run("GetCursorPosition = function() return 120, 340 end; UIParent.GetEffectiveScale = function() return 1 end")
+    run("GU.StepMenu(2, UIParent)")
+    pt = [ev(f"GU.stepMenu.pt[{k}]") for k in (1, 2, 4, 5)]
+    check("step menu: opens at the mouse (x, y from GetCursorPosition), not at the fallback", pt[0] == "TOPLEFT" and pt[2] == 120 and pt[3] == 340, pt)
+    run("UnitRace = function() return 'Orc', 'Orc' end; UnitClass = function() return 'Warrior', 'WARRIOR' end; UnitLevel = function() return 12 end; "
+        "LOGGED = {}; GU.Log = function(kind, msg) LOGGED[#LOGGED + 1] = kind .. '|' .. msg end; GU.LogLogin()")
+    line = str(ev("LOGGED[1]"))
+    check("login line: race and class are in it, not 'nil'", "Orc WARRIOR level 12" in line and "nil Orc" not in line, line)
+    run("UnitName = function() return 'Testchar', 'Realm' end; UnitGUID = nil; GU.CharData()")
+    check("character key without a GUID: name and realm both kept", ui.eval("(function() return DufforthTweaksHelperDB.guide.chars['Testchar Realm'] ~= nil end)()") is True)
+
+
+def forever_reads():
+    """Reads that only worked through globals Forever lacks (mock_check, 2026-12-11): skill ranks, items carried, the hearthstone."""
+    ui = runtime()
+    ev, run = ui.eval, ui.execute
+    a = "GU.GameAdapter()"
+    run("GetProfessions = function() return 1, 2 end; GetProfessionInfo = function(i) if i == 1 then return 'Herbalism', 0, 150, 300, 0, 0, 182, 10 end return 'Mining', 0, 40, 300, 0, 0, 186, 0 end")
+    got = [ev(f"{a}.skill('herbalism')"), ev(f"{a}.skill('Mining')"), ev(f"{a}.skill('Cooking')")]
+    check("skill: ranks come from the profession list, with the bonus (Forever has no skill-line globals)", got == [160, 40, 0], got)
+    run("GetItemCount = nil; C_Item = C_Item or {}; C_Item.GetItemCount = function(id) return id == 600 and 2 or 0 end")
+    check("items: counted with C_Item.GetItemCount", ev(f"{a}.hasItem(600)") is True and ev(f"{a}.hasItem(601)") is False)
+
+
 if __name__ == "__main__":
+    forever_reads()
+    multi_returns()
     box_height()
     line_fits()
     drag()

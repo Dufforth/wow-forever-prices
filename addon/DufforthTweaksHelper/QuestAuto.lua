@@ -101,10 +101,7 @@ function Q.SkipGossip(gs, npcId, options, quests)
     return gs[gossipTurn + 1]
 end
 
-local function NpcId()
-    local guid = UnitGUID and UnitGUID("npc")
-    return tonumber(guid and string.match(guid, "^%a+%-%d+%-%d+%-%d+%-%d+%-(%d+)"))
-end
+local function NpcId() return DufforthTweaksHelperGuide and DufforthTweaksHelperGuide.NpcId() end
 
 local function Gossip()
     local G = C_GossipInfo
@@ -144,7 +141,11 @@ function Q.RecommendReward()
     local pick, why = gear.PickReward(choices)
     if not pick then return nil end
     local c = choices[pick]
-    Q.ShowRecommendation(why == "upgrade" and string.format(L["Best reward: %s (upgrade, +%.0f points)"], c.name, c.gain)
+    -- The choice follows the spec your gear is rated for (Gear view), so say which one.
+    local GS = DufforthTweaksHelperGearSpec
+    local spec = GS and GS.Current and GS.Current()
+    local forSpec = spec and string.format(L[" as %s"], GS.Label(spec)) or ""
+    Q.ShowRecommendation(why == "upgrade" and (string.format(L["Best reward: %s (upgrade, +%.0f points)"], c.name, c.gain) .. forSpec)
         or string.format(L["Best reward: %s (no upgrade: sells for the most)"], c.name))
     return pick, why, c.name
 end

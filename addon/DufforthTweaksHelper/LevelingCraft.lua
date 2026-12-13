@@ -34,6 +34,7 @@ end
 local function CastTimes()
     if not UnitCastingInfo then return nil end
     local _, _, _, startMS, endMS = UnitCastingInfo("player")
+    if issecretvalue and (issecretvalue(startMS) or issecretvalue(endMS)) then return nil end -- hidden: no bar
     if startMS and endMS then return startMS / 1000, endMS / 1000 end
 end
 
@@ -52,7 +53,9 @@ function Lv.ShowBracketButtons(bracket, saved, plan)
     if bracket then b:SetText(string.format("%d-%d", bracket.from, bracket.to)) end
     local label = (not bracket) and L["New plan"] or (saved and ((plan.broken and #plan.broken > 0) and L["Rebuild from here"] or L["Rebuild"])) or L["Build bracket plan"]
     r:SetText(label)
-    r:SetWidth(label == L["Build bracket plan"] and 112 or (label == L["Rebuild from here"] and 100 or 70))
+    local fs = r.GetFontString and r:GetFontString()
+    local w = fs and fs.GetUnboundedStringWidth and tonumber((fs:GetUnboundedStringWidth())) or 100
+    r:SetWidth(math.max(70, math.ceil(w) + 14)) -- as wide as its words, in any language
     r.dthSelected = bracket ~= nil and not saved -- the call to action stands out until a plan is saved
 end
 
@@ -617,6 +620,9 @@ function Lv.Check(parent, x, y, key, text, tip)
     local label = box:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     label:SetPoint("LEFT", box, "RIGHT", 2, 0)
     label:SetText(text)
+    label:SetJustifyH("LEFT")
+    local room = (tonumber((parent:GetWidth())) or 0) - x - 28
+    if room > 0 and (tonumber((label:GetUnboundedStringWidth())) or 0) > room then label:SetWidth(room); if label.SetWordWrap then label:SetWordWrap(false) end end
     box:SetScript("OnClick", function(self)
         Lv.DB()[key] = self:GetChecked() and true or false
         Leveling.Refresh()

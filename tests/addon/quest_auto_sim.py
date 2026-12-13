@@ -150,4 +150,20 @@ check("vendor: off when turned off", run("MERCHANT_SHOW") == [])
 lua.execute("DufforthTweaksHelperQuestAuto.SetVendorEnabled(true)")
 check("vendor: no repair without the money", run("MERCHANT_SHOW", "GetMoney = function() return 100 end") == [("Sell", 1)])
 
+# The NPC you talk to (lint 2026-12-11): UnitGUID("npc") can be a secret value; one shared reader, guarded.
+lua.execute("""
+SECRET = {}
+issecretvalue = function(v) return v == SECRET end
+GUID = "Creature-0-4379-1-14-3296-0000B3C4D5"
+UnitGUID = function(unit) return GUID end
+""")
+npc = "DufforthTweaksHelperGuide.NpcId()"
+check("npc id: read from the GUID", lua.eval(npc) == 3296, lua.eval(npc))
+lua.execute("GUID = SECRET")
+check("npc id: a secret GUID gives nothing, no error", lua.eval(f"select(2, pcall(function() return {npc} end))") is None)
+lua.execute("GUID = nil")
+check("npc id: no NPC gives nothing", lua.eval(npc) is None)
+own = [f.name for f in ADDON.glob("*.lua") if f.name != "Guide.lua" and 'UnitGUID("npc")' in f.read_text(encoding="utf-8")]
+check("npc id: no module reads the NPC's GUID by itself", own == [], own)
+
 sys.exit(1 if failed else 0)

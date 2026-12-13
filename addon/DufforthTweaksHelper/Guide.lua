@@ -570,3 +570,11 @@ function Model:SectionProgress(k)
     end
     return done, sec.last - sec.first + 1
 end
+
+-- The NPC you are talking to (vendor, trainer, gossip). UnitGUID("npc") can be a secret value while identities are
+-- restricted, and string.match on one is an error; so a secret gives nothing (lint, 2026-12-11).
+function Guide.NpcId()
+    local guid = UnitGUID and UnitGUID("npc")
+    if not guid or (issecretvalue and issecretvalue(guid)) then return nil end
+    return tonumber(string.match(tostring(guid), "^%a+%-%d+%-%d+%-%d+%-%d+%-(%d+)"))
+end

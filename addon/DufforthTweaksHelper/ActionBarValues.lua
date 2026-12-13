@@ -198,7 +198,8 @@ end
 
 -- ---- Throttled updates ----
 local dirty, since = true, 0
-function V.MarkDirty() dirty = true end
+V.version = 0 -- counts changes of bars, spells, stats and buffs: the advisor's spell list is rebuilt only when it moves
+function V.MarkDirty() dirty = true; V.version = V.version + 1 end
 
 local ticker = CreateFrame("Frame")
 ticker:SetScript("OnUpdate", function(_, delta)
