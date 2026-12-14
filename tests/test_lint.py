@@ -77,7 +77,8 @@ class SeededFaults(unittest.TestCase):
         base = Path(self.tmp.name) / "base.json"
         code, text = run_lint(self.addon, base, "--update-baseline")
         self.assertEqual(code, 0)
-        self.assertGreater(len(json.loads(base.read_text(encoding="utf-8"))), 5)
+        # Without the local tools (CI) only the built-in checks run, so fewer entries.
+        self.assertGreater(len(json.loads(base.read_text(encoding="utf-8"))), 5 if HAVE_TOOLS else 0)
         code, text = run_lint(self.addon, base)
         self.assertEqual(code, 0, text)
         self.assertNotIn("new problem", text)
