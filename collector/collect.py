@@ -212,6 +212,29 @@ def seed_days(snapshot, tracked):
     }
 
 
+def drop_out_of_order(history):
+    """Removes points older than one saved before them, which an old scan left behind.
+
+    A time saved twice keeps its later value. Histories already in order don't change.
+    """
+    for section in (history.get("hours"), history.get("days")):
+        if not section:
+            continue
+        kept = []  # For each point that stays, the positions that hold its values.
+        for position, stamp in enumerate(section["t"]):
+            if not kept or stamp > section["t"][kept[-1][0]]:
+                kept.append([position])
+            elif stamp == section["t"][kept[-1][0]]:
+                kept[-1].append(position)
+        if len(kept) == len(section["t"]):
+            continue
+        section["t"] = [section["t"][positions[0]] for positions in kept]
+        cleaned = {key: [next((series[p] for p in reversed(positions) if series[p] is not None), None) for positions in kept]
+                   for key, series in section["i"].items()}
+        section["i"] = {key: series for key, series in cleaned.items() if any(v is not None for v in series)}
+    return history
+
+
 def add_history(history, stamp, prices, tracked):
     """Adds a snapshot: hourly for a week, one point per day for 60 days."""
     hours = history.setdefault("hours", {"t": [], "i": {}})
@@ -266,14 +289,18 @@ def build_house_file(stamp, prices, history, previous, bought):
 
 
 def write_market(out, market, stamp, prices, tracked, seed=None, public_bought=None):
-    """Saves a snapshot unless it's the one already saved. Returns True if it was new."""
+    """Saves a snapshot if it's newer than the one already saved. Returns True if it was.
+
+    When Blizzard fails for a market, the player scan used instead can be days old.
+    """
     house_path, history_path = out / f"h{market}.json", out / f"hist{market}.json"
     old_house = load_json(house_path, {})
-    if not stamp or old_house.get("ts") == stamp:
+    if not stamp or stamp <= (old_house.get("ts") or 0):
         return False
     history = load_json(history_path, None)
     if history is None:
         history = {"hours": {"t": [], "i": {}}, "days": seed or {"t": [], "i": {}}}
+    drop_out_of_order(history)
     previous = old_house.get("items", {})
     bought = track_bought(history, stamp, previous, prices)
     if public_bought is not None:
@@ -283,6 +310,12 @@ def write_market(out, market, stamp, prices, tracked, seed=None, public_bought=N
     house_path.write_text(json.dumps(house_file, separators=(",", ":")), encoding="utf-8")
     history_path.write_text(json.dumps(history, separators=(",", ":")), encoding="utf-8")
     return True
+
+
+def saved_entry(out, market, stamp):
+    """The published entry of a market whose saved prices are newer than stamp, or None."""
+    houses = load_json(out / "meta.json", {}).get("houses", [])
+    return next((house for house in houses if house["id"] == market and house.get("scannedAt", 0) > stamp), None)
 
 
 def house_entry(market, listings, stamp, source):
@@ -327,7 +360,8 @@ def collect_blizzard(out, get, wanted, tracked, region, now, snapshots=None):
                 snapshots[market] = (house_id, prices)
             changed = write_market(out, market, stamp, prices, tracked)
             count = len(regular) + len(commodities)
-            entries.append(house_entry(market, count, stamp, "blizzard"))
+            entries.append((not changed and saved_entry(out, market, stamp))
+                           or house_entry(market, count, stamp, "blizzard"))
             print(f"house {house_id} {market}: {count} listings, {'updated' if changed else 'unchanged'}")
         except Exception as error:  # one failing house must not lose the others
             print(f"house {house_id} {market} failed: {type(error).__name__}", file=sys.stderr)
@@ -349,7 +383,8 @@ def collect_public(out, get, wanted, tracked, skip, reports=None):
             stamp = (snapshot.get("scan") or snapshot.get("at") or 0) // 1000
             changed = write_market(out, market, stamp, prices, tracked, seed_days(snapshot, tracked),
                                    estimate_bought_from_days(snapshot))
-            entries.append(house_entry(market, row.get("listed") or 0, (row.get("at") or 0) // 1000, "players"))
+            entries.append((not changed and saved_entry(out, market, stamp))
+                           or house_entry(market, row.get("listed") or 0, (row.get("at") or 0) // 1000, "players"))
             print(f"{market}: {row.get('listed') or 0} listed by players, {'updated' if changed else 'unchanged'}")
         except Exception as error:
             print(f"{market} failed: {type(error).__name__}", file=sys.stderr)

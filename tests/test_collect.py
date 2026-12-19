@@ -261,6 +261,52 @@ class BlizzardTests(unittest.TestCase):
                 collect.collect(out, public_api([[1, 999, 1, 0]], START, markets=markets), {1}, {1}, START, broken)
             self.assertEqual(read_house(out, PVP_HORDE)["items"]["1"][0], 999)
 
+    def test_an_old_player_scan_never_replaces_newer_blizzard_prices(self):
+        with tempfile.TemporaryDirectory() as folder:
+            out = Path(folder)
+            old_scan = START - 8 * collect.DAY
+
+            def broken(path):
+                raise ValueError("boom")
+
+            def saved(name):
+                return json.loads((out / name).read_text(encoding="utf-8"))
+
+            api = blizzard_api({113: ([], [commodity(1, 5, 1)])}, START)
+            quiet(collect.collect, out, no_public, {1}, {1}, START, api)
+            names = (f"h{PVP_HORDE}.json", f"hist{PVP_HORDE}.json")
+            before = [saved(name) for name in names]
+            markets = [{"market": PVP_HORDE, "at": old_scan * 1000, "listed": 1}]
+            with redirect_stdout(io.StringIO()):
+                collect.collect(out, public_api([[1, 999, 1, 0]], old_scan, markets=markets), {1}, {1}, SECOND, broken)
+            self.assertEqual([saved(name) for name in names], before)
+            house = saved("meta.json")["houses"][0]
+            self.assertEqual((house["scannedAt"], house["source"]), (START, "blizzard"), "it shows the prices kept")
+
+    def test_saved_history_with_old_points_mixed_in_is_cleaned(self):
+        day = collect.DAY
+        history = {"hours": {"t": [100, 200, 50, 300, 290, 400], "i": {"1": [1, 2, 99, 3, 98, None], "2": [None, None, 99, None, 98, None]}},
+                   "days": {"t": [0, 7 * day, 0, 7 * day, 8 * day], "i": {"1": [1, 2, 99, 3, 4], "3": [None, 6, 99, None, 7]}}}
+        collect.drop_out_of_order(history)
+        self.assertEqual(history["hours"], {"t": [100, 200, 300, 400], "i": {"1": [1, 2, 3, None]}})
+        self.assertEqual(history["days"], {"t": [0, 7 * day, 8 * day], "i": {"1": [1, 3, 4], "3": [None, 6, 7]}})
+
+    def test_the_next_update_cleans_the_saved_history(self):
+        with tempfile.TemporaryDirectory() as folder:
+            out = Path(folder)
+            for stamp in (START, SECOND):
+                quiet(collect.collect, out, no_public, {1}, {1}, stamp, blizzard_api({113: ([], [commodity(1, 5, 1)])}, stamp))
+            path = out / f"hist{PVP_HORDE}.json"
+            history = json.loads(path.read_text(encoding="utf-8"))
+            history["hours"]["t"].insert(1, START - collect.DAY)
+            history["hours"]["i"]["1"].insert(1, 999)
+            path.write_text(json.dumps(history), encoding="utf-8")
+            last = SECOND + 3600
+            quiet(collect.collect, out, no_public, {1}, {1}, last, blizzard_api({113: ([], [commodity(1, 5, 1)])}, last))
+            history = json.loads(path.read_text(encoding="utf-8"))
+            self.assertEqual(history["hours"], {"t": [START, SECOND, last], "i": {"1": [5, 5, 5]}})
+            self.assertEqual(read_house(out, PVP_HORDE)["items"]["1"][4], 5, "averages no longer include it")
+
     def test_a_failing_public_source_does_not_lose_blizzard_prices(self):
         with tempfile.TemporaryDirectory() as folder:
             out = Path(folder)
