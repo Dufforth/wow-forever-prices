@@ -87,7 +87,11 @@ def real_character(lu):
     lo = int(part.split("-")[0]) if part[:1].isdigit() else 0
     hi = int(part.split("-")[1].split(" ")[0]) if part[:1].isdigit() else 99
     print(f"  real: part '{part}' step {num}, conf {conf}, skipped {lu.eval('#RC.skipped')}, ignored {lu.eval('RC.ignored')}")
-    check("  ...in a part that fits the level", lo - 3 <= level <= hi + 3, (part, level))
+    # The save changes as the character plays: levels gained before the next hand-in put it past the part, and the
+    # finder then has to say so ("far", never "sure") instead of moving the step. Same limits as GuideFind.lua.
+    far = level < lo - 2 or level > hi + 3
+    check("  ...in a part that fits the level, or flagged far and not 'sure'",
+          bool(lu.eval("RC.far")) == far and (not far or conf < 3), (part, level, conf))
     check("  ...a second choice is offered or the first is sure", lu.eval("#RR.choices") == 2 or conf >= 2, conf)
 
 
@@ -189,6 +193,15 @@ def main():
       local f = FOLLOWED(L, math.floor(NL * 0.3), 58); R = F.Run(M, f); FAR = R.choices[1]''')
     check("level 58 on an early part: flagged far, not 'sure'", ev("FAR.far") == True and ev("FAR.conf") < 3,
           (ev("FAR.far"), ev("FAR.conf")))
+    # 5c. Just past the part (2026-12-19: level 21 still on 12-17 The Barrens): the step stays, the flag starts at 21.
+    lu.execute('''
+      local NM = MODEL("Durotar", 20); local NL, NI = LINES(NM), 0
+      for i, l in ipairs(NL) do if string.find(NM:RxPartName(NM.route.rx[l.n].p), "12-17 The Barrens", 1, true) then NI = i end end
+      N20 = F.Run(NM, FOLLOWED(NL, NI - 20, 20)).choices[1]
+      N21 = F.Run(NM, FOLLOWED(NL, NI - 20, 21)).choices[1]''')
+    check("level 20 on 12-17: in that part, not far", "12-17" in ev("N20.part") and not ev("N20.far"), ev("N20.part"))
+    check("level 21 on 12-17: same step, flagged far, not 'sure'",
+          ev("N21.n") == ev("N20.n") and ev("N21.far") == True and ev("N21.conf") < 3, (ev("N21.part"), ev("N21.conf")))
 
     # 6. Completed list not loaded / empty / nothing matches.
     lu.execute('f0 = FACTS(20); f0.loaded = false; RL = F.Run(M, f0)')
