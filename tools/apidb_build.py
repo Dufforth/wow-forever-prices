@@ -2,9 +2,10 @@
 
   python tools/apidb_build.py build                  read the two source folders, write the database
   python tools/apidb_build.py compare OLD.sqlite NEW.sqlite   what a new game build added, removed or changed
+  python tools/apidb_build.py compare OLD.sqlite NEW.sqlite --addon addon/DufforthTweaksHelper   only what this addon uses
 Sources: WOWF_API_SOURCES or ~/wow-forever-dev/sources, holding wow-ui-source and blizzard-interface-resources
 (shallow clones of the 'forever' branches of Gethe/wow-ui-source and Ketho/BlizzardInterfaceResources).
-To refresh for a new build: `git pull` in both folders (or clone again), then run build again.
+To refresh for a new build: copy the database as the old one, `git pull` in both folders (or clone again), run build, compare.
 """
 import argparse
 import sys
@@ -24,9 +25,15 @@ def main(argv=None) -> int:
     c.add_argument("old")
     c.add_argument("new")
     c.add_argument("--limit", type=int, default=15, help="names listed per group")
+    c.add_argument("--addon", help="addon folder: list only removed or changed names its code mentions")
     args = p.parse_args(argv)
     if args.cmd == "compare":
-        print(compare.render(compare.compare_dbs(Path(args.old), Path(args.new)), args.limit))
+        diff = compare.compare_dbs(Path(args.old), Path(args.new))
+        if args.addon:
+            if not Path(args.addon).is_dir():
+                p.error(f"no such addon folder: {args.addon}")
+            diff = compare.only_used(diff, compare.used_names(args.addon))
+        print(compare.render(diff, args.limit))
         return 0
     out = paths.db_path(args.out)
     try:

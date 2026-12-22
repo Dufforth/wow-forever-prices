@@ -1,4 +1,4 @@
-"""tools/lint.py on the seeded-fault addon (tests/lint_faults.py): all 14 known mistakes found, the clean file quiet,
+"""tools/lint.py on the seeded-fault addon (tests/lint_faults.py): all 18 known mistakes found, the clean file quiet,
 only new problems reported against a baseline, and no failure when the tools folder is missing."""
 import contextlib
 import io
@@ -19,8 +19,9 @@ HAVE_TOOLS = (lint.DEV / "tools" / "lua-language-server" / "bin" / "bin" / "lua-
 FILE_LEVEL = {"F12", "F13", "F14"}  # no single line to point at: matched by file
 EXPECT = {"F01": "api", "F02": "api", "F03": "luals/lowercase-global", "F04": "luals/unused-local", "F05": "luals/redefined-local",
           "F06": "luals/redundant-parameter", "F07": "nilable", "F08": "secret", "F09": "secret", "F10": "luals/undefined-global",
-          "F11": "locale", "F12": "syntax", "F13": "syntax", "F14": "toc"}
-NEEDS_TOOLS = {"F01", "F02", "F03", "F04", "F05", "F06", "F07", "F08", "F09", "F10"}
+          "F11": "locale", "F12": "syntax", "F13": "syntax", "F14": "toc", "F15": "taint", "F16": "taint",
+          "F17": "taint", "F18": "format"}
+NEEDS_TOOLS = {"F01", "F02", "F03", "F04", "F05", "F06", "F07", "F08", "F09", "F10", "F17"}
 
 
 def run_lint(addon, baseline, *args):

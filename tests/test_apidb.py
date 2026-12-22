@@ -196,6 +196,12 @@ class Repeatable(unittest.TestCase):
             self.assertIn("C_Widgets.GetWidgetCount", diff["changed"]["function"])
             text = compare.render(diff)
             self.assertIn("PongWidgets", text)
+            addon = t / "addon"
+            addon.mkdir()
+            (addon / "A.lua").write_text("local x = 1\nC_Widgets.PingWidgets()\n-- C_Widgets.GetWidgetCount\n", encoding="utf-8")
+            mine = compare.only_used(diff, compare.used_names(addon))
+            self.assertEqual((mine["added"], mine["removed"]), ({}, {}))
+            self.assertEqual(mine["changed"], {"function": ["C_Widgets.PingWidgets (A.lua:2)"]})
 
 
 class Lookup(Base):

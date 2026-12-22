@@ -25,7 +25,7 @@ UNIT = ROOT / "tests"
 
 # Changed file (or folder prefix) -> test files to run. Addon files without a match run the full-load test.
 MAP = {
-    "addon/DufforthTweaksHelper/Guide": ["guide_sim", "guide_box_sim", "rxp_sim", "rxp_parity_sim", "rxp_same_view_sim", "guide_find_sim", "guide_find_ui_sim", "guide_find_layout_sim", "alloc_sim"], "tests/addon/alloc": ["alloc_sim"], "catalog/rxp_": ["rxp_sim", "rxp_parity_sim", "rxp_same_view_sim", "test_rxp_steps", "test_route_from_rxp"], "addon/DufforthTweaksHelper/Cooldowns": ["rested_sim", "menu_sim", "locale_sim", "full_load_sim"], "addon/DufforthTweaksHelper/Auctions": ["rested_sim", "menu_sim", "locale_sim", "full_load_sim"], "addon/DufforthTweaksHelper/Rested": ["rested_sim", "guide_sim", "locale_sim"], "addon/DufforthTweaksHelper/QuestAuto": ["quest_auto_sim"],
+    "addon/DufforthTweaksHelper/Guide": ["guide_sim", "flight_sim", "guide_box_sim", "rxp_sim", "rxp_parity_sim", "rxp_same_view_sim", "guide_find_sim", "guide_find_ui_sim", "guide_find_layout_sim", "alloc_sim"], "tests/addon/alloc": ["alloc_sim"], "catalog/rxp_": ["rxp_sim", "rxp_parity_sim", "rxp_same_view_sim", "test_rxp_steps", "test_route_from_rxp"], "addon/DufforthTweaksHelper/Cooldowns": ["rested_sim", "menu_sim", "locale_sim", "full_load_sim"], "addon/DufforthTweaksHelper/Auctions": ["rested_sim", "menu_sim", "locale_sim", "full_load_sim"], "addon/DufforthTweaksHelper/Rested": ["rested_sim", "guide_sim", "locale_sim"], "addon/DufforthTweaksHelper/QuestAuto": ["quest_auto_sim"],
     "addon/DufforthTweaksHelper/Warrior": ["warrior_sim", "warrior_fight_sim", "warrior_arms_sim", "druid_sim", "druid_fight_sim", "hunter_sim"],
     "addon/DufforthTweaksHelper/Druid": ["druid_sim", "druid_fight_sim", "druid_balance_sim", "full_load_sim", "locale_sim"],
     "addon/DufforthTweaksHelper/FightStore": ["fight_store_sim", "test_sv_thaw", "full_load_sim"], "tools/sv_thaw": ["test_sv_thaw"], "tools/build_addon_guide": ["test_guide_lazy"], "tests/test_guide_lazy": ["test_guide_lazy"], "tests/addon/fight_store": ["fight_store_sim"], "tests/test_sv_thaw": ["test_sv_thaw"],
@@ -46,7 +46,7 @@ MAP = {
     "tools/build_addon_money": ["test_money_finder", "money_sim"], "catalog/build_pets": ["test_build_pets"],
     "addon/DufforthTweaksHelper/Consumables": ["consumables_sim"], "addon/DufforthTweaksHelper/Gear": ["gear_sim", "quest_auto_sim", "full_load_sim", "locale_sim"], "addon/DufforthTweaksHelper/GearSpec": ["gear_sim", "druid_balance_sim", "class_button_sim", "quest_auto_sim", "full_load_sim", "locale_sim"],
     "addon/DufforthTweaksHelper/Zone": ["zone_sim"], "addon/DufforthTweaksHelper/Grind": ["grind_sim", "gear_sim", "druid_balance_sim"], "addon/DufforthTweaksHelper/Fishing": ["fishing_sim"], "catalog/build_fishing": ["fishing_sim"],
-    "catalog/build_grind": ["test_grind"], "addon/DufforthTweaksHelper/Leveling": ["leveling_sim"],
+    "catalog/build_grind": ["test_grind"], "addon/DufforthTweaksHelper/Leveling": ["leveling_sim", "buy_sim"], "catalog/build_enchants": ["test_leveling", "leveling_sim"], "catalog/enchants": ["test_leveling", "leveling_sim"],
     "addon/DufforthTweaksHelper/Craft": ["crafting_sim", "crafting_alts_sim"], "addon/DufforthTweaksHelper/Disenchant": ["de_sim"],
     "addon/DufforthTweaksHelper/AutoDisenchant": ["de_sim", "autode_list_sim", "menu_sim", "full_load_sim"],
     "addon/DufforthTweaksHelper/Menu": ["menu_sim", "settings_sim", "locale_sim", "full_load_sim"], "addon/DufforthTweaksHelper/Settings": ["settings_sim", "menu_sim", "guide_box_sim", "locale_sim"], "addon/DufforthTweaksHelper/Locale": ["locale_sim", "full_load_sim"], "addon/DufforthTweaksHelper/Core": ["menu_sim", "full_load_sim"],
@@ -60,7 +60,7 @@ MAP = {
     "catalog/route_travel": ["test_route_travel"], "catalog/route_guides": ["test_route_guides"],
     "catalog/route_model": ["test_route_data", "test_route_planner"], "catalog/build_route": ["test_route_travel", "test_route_guides"],
     "catalog/build_farm": ["test_farm", "test_route_data"], "tools/": ["test_tools"],
-    "tools/lint": ["test_lint"], "tests/lint_faults": ["test_lint"], "tools/mock_check": ["template_sim"],
+    "tools/lint": ["test_lint", "test_lint_taint", "test_gates_red"], "tests/lint_faults": ["test_lint"], "tools/mock_check": ["test_gates_red", "template_sim"],
     "addon-dev/Template": ["template_sim"], "tests/addon/forever_mock": ["template_sim"],
 }
 # Addon folders the lint gate checks, each against its own baseline ("none": every problem is new).

@@ -1,4 +1,4 @@
-"""Seeded-fault addon for measuring code checkers: a small addon with 14 known mistakes of the kinds this project really had,
+"""Seeded-fault addon for measuring code checkers: a small addon with 18 known mistakes of the kinds this project really had,
 and one clean file that must stay quiet.
 
     python tests/lint_faults.py <folder>      write the addon into <folder> (created)
@@ -23,6 +23,10 @@ FAULTS = {
     "F12": "more than 200 locals in one function",
     "F13": "syntax error",
     "F14": "file missing from the .toc",
+    "F15": "the game's shared popups used from addon code (taint)",
+    "F16": "a field written on one of the game's frames (taint)",
+    "F17": "one of the game's functions replaced (taint)",
+    "F18": "a translation that takes its values in another order",
 }
 
 FILES = {}
@@ -34,6 +38,7 @@ DufforthTweaksHelperL = setmetatable({}, { __index = function(_, k) return Duffo
 FILES["LocaleES.lua"] = '''local ES = DufforthTweaksHelperLocale.ES
 ES["Hello"] = "Hola"
 ES["Good bye"] = "Adios"
+ES["%s has %d"] = "%d tiene %s" -- F18
 '''
 FILES["Clean.lua"] = '''-- A clean file: every check must stay quiet here.
 local L = DufforthTweaksHelperL
@@ -109,10 +114,22 @@ function M.Broken()
     return x
 end
 '''
+FILES["Faults4.lua"] = '''local M = {}
+function M.Ask()
+    StaticPopup_Show("DTH_FAULT") -- F15
+end
+function M.Page()
+    MerchantFrame.page = 2 -- F16
+end
+function M.Replace()
+    _G.MerchantFrame_Update = M.Page -- F17
+end
+DufforthTweaksHelperFaults4 = M
+'''
 FILES["Orphan.lua"] = '''-- F14: this file is not in the .toc
 DufforthTweaksHelperOrphan = { ok = true }
 '''
-TOC = "## Interface: 16001\n## Title: Fault Addon\n## SavedVariables: DufforthTweaksHelperFaultDB\n\nLocale.lua\nLocaleES.lua\nClean.lua\nFaults1.lua\nFaults2.lua\nFaults3.lua\n"
+TOC = "## Interface: 16001\n## Title: Fault Addon\n## SavedVariables: DufforthTweaksHelperFaultDB\n\nLocale.lua\nLocaleES.lua\nClean.lua\nFaults1.lua\nFaults2.lua\nFaults3.lua\nFaults4.lua\n"
 
 
 def build(folder) -> Path:

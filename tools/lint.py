@@ -5,6 +5,7 @@
     python tools/lint.py addon/DufforthTweaksHelper/Zone.lua ...    only these files (faster)
     python tools/lint.py --update-baseline    accept today's problems as known (review the diff of lint_baseline.json first)
     python tools/lint.py --all                also show known problems;  -v  say what ran
+    python tools/lint.py --unused             functions nothing in the addon uses: a list to review, never a failure
 
 Checks (all use the Forever catalog, never retail lists):
   syntax      Lua 5.1 compile: syntax errors, more than 200 locals, more than 60 upvalues (real Lua 5.1 via lupa)
@@ -13,6 +14,8 @@ Checks (all use the Forever catalog, never retail lists):
   api         calls to functions or events Forever does not have, not guarded by an `if X then` / pcall (catalog + guard scan)
   nilable     a call that may return nothing, indexed directly:  C_Spell.GetSpellInfo(id).name
   secret      arithmetic or ordering (+ - * / < >) on a value a secret-returning function gave, without issecretvalue
+  taint       code that makes the game block the addon later: shared popups, opening bags, writes into the game's frames
+  format      a Spanish text whose %s / %d differ in kind or order from the English one
   luals       Lua language server: misspelled and leaked globals, unused/shadowed locals, wrong argument count, nil use
 Needs ~/wow-forever-dev (or $WOWF_DEV): tools/ (language server), lint/ (made by tools/lint_gen.py), apidb.sqlite.
 When that folder is missing the checks that need it are skipped with one line, and the rest still run. Exit 1 only for new problems.
@@ -36,6 +39,7 @@ BASELINE = Path(__file__).resolve().parent / "lint_baseline.json"
 DEV = Path(os.environ.get("WOWF_DEV") or Path.home() / "wow-forever-dev")
 BIG_FILE = 100_000  # generated data files (*Data.lua, LocaleES.lua, big tables) are not analysed by the language server
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import lint_taint  # noqa: E402
 
 LUALS_KEEP = {"undefined-global", "lowercase-global", "unused-local", "redefined-local", "missing-parameter", "redundant-parameter",
               "param-type-mismatch", "local-limit", "miss-exp", "unknown-symbol", "exp-in-action", "unbalanced-assignments",
@@ -316,6 +320,19 @@ def new_only(findings, baseline):
     return out
 
 
+def game_names():
+    """(frame names, function names) of the game for the taint check; only the built-in frame list without the catalog."""
+    if not (DEV / "apidb.sqlite").exists():
+        return lint_taint.GAME_FRAMES, frozenset()
+    con = sqlite3.connect(DEV / "apidb.sqlite")
+    try:
+        frames = {r[0] for r in con.execute("SELECT full_name FROM entries WHERE kind = 'frame'")}
+        functions = {r[0] for r in con.execute("SELECT full_name FROM entries WHERE kind IN ('function', 'ui_function')")}
+    finally:
+        con.close()
+    return lint_taint.GAME_FRAMES | frames, functions
+
+
 def run(addon, files, verbose=False):
     notes, findings = [], []
     addon = Path(addon)
@@ -324,7 +341,11 @@ def run(addon, files, verbose=False):
     for found, note in (check_syntax(files), check_toc(addon, [] if whole else files), check_locale(addon, files)):
         findings += found
         notes.append(note)
+    if whole or any(f.name == "LocaleES.lua" for f in files):
+        findings += lint_taint.check_formats(addon)
     names = load_names()
+    frames, functions = game_names()
+    findings += lint_taint.check_taint([f for f in files if analysable(f)], frames, functions)
     if names is None or not (DEV / "apidb.sqlite").exists():
         notes.append(f"catalog checks skipped: {DEV} is missing (needs lint/forever_names.json and apidb.sqlite; see tools/lint_gen.py)")
         missing = set()
@@ -351,7 +372,12 @@ def main(argv=None):
     ap.add_argument("--baseline", default=str(BASELINE))
     ap.add_argument("--all", action="store_true", help="also show problems already in the baseline")
     ap.add_argument("-v", "--verbose", action="store_true")
+    ap.add_argument("--unused", action="store_true", help="list functions nothing in the addon uses, then stop")
     a = ap.parse_args(argv)
+    if a.unused:
+        for f in lint_taint.find_unused(a.addon):
+            print(f"{Path(f[0]).name}:{f[1]}: [{f[2]}] {f[3]}")
+        return 0
     baseline = Path(a.baseline)
     files = [f for f in a.files if f.endswith(".lua")]
     findings, notes = run(a.addon, files, a.verbose)
