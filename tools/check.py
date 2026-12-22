@@ -13,7 +13,7 @@ Two quick gates run first, on the edited files only (on everything with `all`; n
   lint        tools/lint.py on edited .lua files of the addon and of addon-dev/Template (3 s a file, 25 s all)
   mock_check  tools/mock_check.py on edited tests: no faked game function that Forever lacks (under 1 s)
 Each prints its findings, or one line saying it was skipped (no ~/wow-forever-dev); a skip never fails.
-Missing test libraries (lupa, pandas) are installed with pip first.
+Missing test libraries (lupa, pandas, beautifulsoup4) are installed with pip first.
 """
 import subprocess
 import sys
@@ -144,7 +144,8 @@ def report(results, verbose=False):
 
 
 def ensure_libs():
-    missing = [m for m in ("lupa", "pandas") if subprocess.run([sys.executable, "-c", f"import {m}"], capture_output=True).returncode]
+    libs = {"lupa": "lupa", "pandas": "pandas", "bs4": "beautifulsoup4"}  # import name: package; keep update.yml the same
+    missing = [libs[m] for m in libs if subprocess.run([sys.executable, "-c", f"import {m}"], capture_output=True).returncode]
     if missing:
         print("installing " + ", ".join(missing))
         subprocess.run([sys.executable, "-m", "pip", "install", "--quiet", *missing], check=True)

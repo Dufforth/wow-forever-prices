@@ -63,7 +63,7 @@ jobs:
 
       - name: Run the tests
         run: |
-          pip install --quiet lupa pandas
+          pip install --quiet lupa pandas beautifulsoup4
           python -m unittest discover -b -s tests
           node --test tests/*.test.js
           python tests/addon/de_sim.py > /dev/null
