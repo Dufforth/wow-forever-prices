@@ -275,7 +275,7 @@ class CheckTargetsTest(unittest.TestCase):
     def test_changed_files_pick_their_tests(self):
         sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
         from check import targets
-        self.assertEqual(targets(["addon/DufforthTweaksHelper/GuideUI.lua"]), ["layout_sim", "guide_sim", "guide_box_sim", "rxp_sim", "rxp_parity_sim", "rxp_same_view_sim", "guide_find_sim", "guide_find_ui_sim", "guide_find_layout_sim", "alloc_sim"])  # Guide* files also run the RestedXP step engine sim
+        self.assertEqual(targets(["addon/DufforthTweaksHelper/GuideUI.lua"]), ["layout_sim", "guide_sim", "flight_sim", "guide_box_sim", "rxp_sim", "rxp_parity_sim", "rxp_same_view_sim", "guide_find_sim", "guide_find_ui_sim", "guide_find_layout_sim", "alloc_sim"])  # Guide* files also run the RestedXP step engine sim
         self.assertEqual(targets(["catalog/route_planner.py", "tests/addon/gear_sim.py"]), ["test_route_planner", "gear_sim"])
         self.assertEqual(targets(["addon/DufforthTweaksHelper/Prices.lua"]), ["layout_sim", "full_load_sim"], "unknown addon file: load everything")
         self.assertEqual(targets(["README.md"]), [])
