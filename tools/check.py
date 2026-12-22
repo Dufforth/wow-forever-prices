@@ -62,6 +62,8 @@ MAP = {
     "catalog/build_farm": ["test_farm", "test_route_data"], "tools/": ["test_tools"],
     "tools/lint": ["test_lint", "test_lint_taint", "test_gates_red"], "tests/lint_faults": ["test_lint"], "tools/mock_check": ["test_gates_red", "template_sim"],
     "addon-dev/Template": ["template_sim"], "tests/addon/forever_mock": ["template_sim"],
+    "tools/meta": ["test_meta", "test_meta_aotc", "test_meta_tuning", "test_meta_demand", "test_meta_report", "test_meta_notes", "test_meta_warcraftlogs"], "tests/data/meta": ["test_meta", "test_meta_aotc"],
+    "tools/meta/fetch_forum": ["test_meta_tuning"], "tools/meta/parse_forum": ["test_meta_tuning"], "tools/meta/tuning": ["test_meta_tuning"], "tests/test_meta_tuning": ["test_meta_tuning"], "tests/data/meta/forum": ["test_meta_tuning"],
 }
 # Addon folders the lint gate checks, each against its own baseline ("none": every problem is new).
 LINT_ADDONS = {"addon/DufforthTweaksHelper/": None, "addon-dev/Template/": "none"}

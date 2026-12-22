@@ -1,0 +1,11 @@
+{
+  "Druid": {"Balance": "dps", "Feral": "dps", "Guardian": "tank", "Restoration": "healer"},
+  "Hunter": {"Beast Mastery": "dps", "Marksmanship": "dps", "Survival": "dps"},
+  "Mage": {"Arcane": "dps", "Fire": "dps", "Frost": "dps"},
+  "Paladin": {"Holy": "healer", "Protection": "tank", "Retribution": "dps"},
+  "Priest": {"Discipline": "healer", "Holy": "healer", "Shadow": "dps"},
+  "Rogue": {"Assassination": "dps", "Combat": "dps", "Subtlety": "dps"},
+  "Shaman": {"Elemental": "dps", "Enhancement": "dps", "Restoration": "healer"},
+  "Warlock": {"Affliction": "dps", "Demonology": "dps", "Destruction": "dps"},
+  "Warrior": {"Arms": "dps", "Fury": "dps", "Protection": "tank"}
+}

@@ -1,0 +1,240 @@
+{
+ "checked_on": "2026-12-13",
+ "note": "needs = minimum per fight from Forever guide pages; unverified entries and boss lists must be rechecked. Draft, not yet reviewed against logs.",
+ "raids": {
+  "barrow-deeps": {
+   "size": 10,
+   "bosses": [
+    {
+     "boss": "elder-tangleclaw",
+     "needs": {},
+     "source": "https://timesaver.gg/guides/wow-forever/barrow-deeps/elder-tangleclaw",
+     "status": "checked",
+     "note": "totem kills; no dispel or interrupt named"
+    },
+    {
+     "boss": "amethrax",
+     "needs": {
+      "tanks": 2
+     },
+     "source": "https://timesaver.gg/guides/wow-forever/barrow-deeps/amethrax",
+     "status": "checked",
+     "note": "tank swap on debuff"
+    },
+    {
+     "boss": "chillhowl",
+     "needs": {
+      "tanks": 2
+     },
+     "source": "https://timesaver.gg/guides/wow-forever/barrow-deeps/chillhowl",
+     "status": "checked",
+     "note": "tank swap; stack count unverified"
+    },
+    {
+     "boss": "khalith-the-dreadspinner",
+     "needs": {
+      "poison": 1
+     },
+     "source": "https://timesaver.gg/guides/wow-forever/barrow-deeps/khalith-the-dreadspinner",
+     "status": "checked"
+    },
+    {
+     "boss": "well-of-sorrow",
+     "needs": {},
+     "source": "https://timesaver.gg/guides/wow-forever/barrow-deeps/well-of-sorrow",
+     "status": "checked",
+     "note": "frost damage on melee"
+    },
+    {
+     "boss": "locked-boss-1",
+     "needs": {},
+     "source": "https://www.warcrafttavern.com/forever/guides/barrow-deeps/",
+     "status": "unverified",
+     "note": "behind the Brooch of the Wardens door; no guide found"
+    },
+    {
+     "boss": "locked-boss-2",
+     "needs": {},
+     "source": "https://www.warcrafttavern.com/forever/guides/barrow-deeps/",
+     "status": "unverified",
+     "note": "behind the Brooch of the Wardens door; no guide found"
+    },
+    {
+     "boss": "locked-boss-3",
+     "needs": {},
+     "source": "https://www.warcrafttavern.com/forever/guides/barrow-deeps/",
+     "status": "unverified",
+     "note": "behind the Brooch of the Wardens door; no guide found"
+    }
+   ]
+  },
+  "hyjal-summit": {
+   "size": 20,
+   "bosses": [
+    {
+     "boss": "anara-chillwind",
+     "needs": {
+      "dispel_unknown": 1
+     },
+     "source": "https://timesaver.gg/guides/wow-forever/hyjal-summit/anara-chillwind",
+     "status": "unverified",
+     "note": "page asks for dispels; debuff type not stated"
+    },
+    {
+     "boss": "ancient-of-decay",
+     "needs": {
+      "disease": 1
+     },
+     "source": "https://timesaver.gg/guides/wow-forever/hyjal-summit/ancient-of-decay",
+     "status": "checked",
+     "note": "Mycosis spreads"
+    },
+    {
+     "boss": "bandalar",
+     "needs": {
+      "tanks": 2,
+      "magic": 1
+     },
+     "source": "https://timesaver.gg/guides/wow-forever/hyjal-summit/bandalar",
+     "status": "unverified",
+     "note": "off-tank adds; root dispel, type assumed Magic"
+    },
+    {
+     "boss": "council-of-thorns",
+     "needs": {
+      "poison": 1
+     },
+     "source": "https://timesaver.gg/guides/wow-forever/hyjal-summit/council-of-thorns",
+     "status": "checked"
+    },
+    {
+     "boss": "elder-minderel",
+     "needs": {
+      "magic": 1,
+      "poison": 1,
+      "kite": 1
+     },
+     "source": "https://timesaver.gg/guides/wow-forever/hyjal-summit/elder-minderel",
+     "status": "checked"
+    },
+    {
+     "boss": "gharalis-the-abyssal",
+     "needs": {},
+     "source": "https://timesaver.gg/guides/wow-forever/hyjal-summit/gharalis-the-abyssal",
+     "status": "checked",
+     "note": "raid stun and bleed: healing only"
+    },
+    {
+     "boss": "kathris-the-haunted",
+     "needs": {
+      "curse": 1,
+      "fear": 1
+     },
+     "source": "https://timesaver.gg/guides/wow-forever/hyjal-summit/kathris-the-haunted",
+     "status": "checked"
+    },
+    {
+     "boss": "nythus-the-dreambound",
+     "needs": {},
+     "source": "https://timesaver.gg/guides/wow-forever/hyjal-summit/nythus-the-dreambound",
+     "status": "checked",
+     "note": "nature damage; no dispel named"
+    },
+    {
+     "boss": "old-gloomlurker",
+     "needs": {},
+     "source": "https://timesaver.gg/guides/wow-forever/hyjal-summit/old-gloomlurker",
+     "status": "unverified",
+     "note": "page gave no usable mechanic"
+    },
+    {
+     "boss": "sylvestris-dusksong",
+     "needs": {
+      "curse": 1
+     },
+     "source": "https://timesaver.gg/guides/wow-forever/hyjal-summit/sylvestris-dusksong",
+     "status": "checked"
+    },
+    {
+     "boss": "the-wild-king",
+     "needs": {
+      "poison": 1,
+      "magic": 1
+     },
+     "source": "https://timesaver.gg/guides/wow-forever/hyjal-summit/the-wild-king",
+     "status": "checked"
+    },
+    {
+     "boss": "time-lost-battalion",
+     "needs": {
+      "magic": 1
+     },
+     "source": "https://timesaver.gg/guides/wow-forever/hyjal-summit/time-lost-battalion",
+     "status": "checked",
+     "note": "Fel Kindling; Avalanche cannot be interrupted"
+    },
+    {
+     "boss": "tracker-stillwind",
+     "needs": {
+      "tanks": 2
+     },
+     "source": "https://timesaver.gg/guides/wow-forever/hyjal-summit/tracker-stillwind",
+     "status": "checked",
+     "note": "tank swap on Pierce Armor"
+    }
+   ]
+  },
+  "onyxias-lair": {
+   "size": 40,
+   "bosses": [
+    {
+     "boss": "onyxia",
+     "needs": {
+      "tanks": 2,
+      "fear": 1
+     },
+     "source": "https://www.method.gg/wow-forever/raids/onyxias-lair/onyxia",
+     "status": "checked",
+     "note": "second on threat for Knock Away; Fear Ward or Tremor in phase 3"
+    }
+   ]
+  }
+ },
+ "providers_status": "unverified: class abilities assumed, only curse (Mage, Druid) and fear (Priest, Shaman) are named by the guide pages",
+ "providers": {
+  "curse": [
+   "Mage",
+   "Druid"
+  ],
+  "poison": [
+   "Druid",
+   "Shaman",
+   "Paladin"
+  ],
+  "disease": [
+   "Priest",
+   "Shaman",
+   "Paladin"
+  ],
+  "magic": [
+   "Priest",
+   "Paladin"
+  ],
+  "dispel_unknown": [
+   "Priest",
+   "Paladin"
+  ],
+  "fear": [
+   "Priest",
+   "Shaman"
+  ],
+  "kite": [
+   "Hunter",
+   "Mage",
+   "Druid"
+  ]
+ },
+ "unverified_providers": {
+  "fear": "Priest Fear Ward may be race-limited on Horde"
+ }
+}
