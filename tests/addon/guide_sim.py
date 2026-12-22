@@ -1093,18 +1093,7 @@ ui.execute("GU.stepMenu.scripts.OnUpdate(GU.stepMenu, 1.0)")
 check("step menu: closes after the mouse leaves it", ui.eval("GU.stepMenu.shown") is False)
 ui.execute("GU.model:ToggleStep(CARD_STEP); GU.BackToStep()")
 
-# Auto flight asks first (user, 2026-11-15: "make me confirm if i want to fly when you are auto using the fly path").
-ui.execute("""
-TAKEN = nil; POPUP = nil
-TakeTaxiNode = function(i) TAKEN = i end
-StaticPopupDialogs = {}
-StaticPopup_Show = function(which, text1, text2, data) POPUP = { which = which, text = text1, data = data } return {} end
-GU.OfferFlight(3, "Crossroads, The Barrens")
-""")
-check("auto flight: a Yes/No window, not a flight", ui.eval("TAKEN") is None and ui.eval("POPUP and POPUP.which") == "DUFFORTH_GUIDE_FLY"
-      and "Crossroads" in str(ui.eval("POPUP.text")), ui.eval("POPUP and POPUP.text"))
-ui.execute("StaticPopupDialogs.DUFFORTH_GUIDE_FLY.OnAccept(nil, POPUP.data)")
-check("auto flight: Yes takes that flight", ui.eval("TAKEN") == 3)
+# The question before an automatic flight: flight_sim.py.
 # While flying: the time left in the box, learned from each real flight.
 ui.execute("""
 NOW = 1000; GetTime = function() return NOW end

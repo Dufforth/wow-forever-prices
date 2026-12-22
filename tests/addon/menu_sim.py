@@ -3,6 +3,7 @@
     python tests/addon/menu_sim.py
 """
 import os
+import re
 from parts import names, expand
 import sys
 import lupa.lua51 as L
@@ -308,10 +309,10 @@ g.DufforthTweaksHelperMenu_Toggle("disenchant"); g.DufforthTweaksHelperMenu_Togg
 check("/dth alts opens the Alts tab", g.DufforthTweaksHelperDB.menuTab == "Alts")
 shown_now = lua.eval("function(f) local p = f; while p do if rawget(p, 'shown') == false then return false end; p = rawget(p, 'parent') end; return true end")
 texts = [f.text for f in g.ALL.values() if isinstance(f.text, str) and shown_now(f)]
-check("the Alts tab has the column titles (the sorted one marked)", all(t in texts for t in ("Character", "Lvl", "Rested", "Buffs", "Mail", "Where", "Full in")) and any(t.startswith("|cffffd100Cooldowns") for t in texts),
+check("the Alts tab has the column titles (the sorted one marked)", all(t in texts for t in ("Name", "Lvl", "Rested", "Buffs", "Mail", "Where", "Full in")) and any(t.startswith("|cffffd100Cooldowns") for t in texts),
       [t for t in texts if len(t) < 14][:30])
 check("the Alts tab lists the alt by name and level", "Testalt" in texts and "32" in texts, [t for t in texts if "Testalt" in t])
-check("the Alts tab shows the alt's rested amount", any(t.startswith("36.") and t.endswith("k") for t in texts), [t for t in texts if len(t) < 8])
+check("the Alts tab shows the alt's rested as % of a level (user, 2026-12-20)", any(re.match(r"[0-9]+%$", t) for t in texts), [t for t in texts if len(t) < 8])
 check("the Alts tab has no legend line (the Rested hover says it)", not any("Red: full" in t for t in texts))
 rested_btn = [f for f in g.ALL.values() if f.kind == "Button" and f.text == "Rested"]
 check("the class tab has no Rested view any more (moved to Alts)", len(rested_btn) == 0, len(rested_btn))

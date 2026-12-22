@@ -72,6 +72,23 @@ class LevelingDataTests(unittest.TestCase):
 
 
 class SideTests(unittest.TestCase):
+    def test_enchants_are_merged_as_rows_without_a_product(self):
+        enchants = [
+            {"s": 50, "n": "Starter", "yellow": 20, "gray": 25, "reagents": [[10940, 1]], "ri": 0, "ri_skill": 0, "acquire": 1, "rod": 6218},
+            {"s": 51, "n": "Formula", "yellow": 110, "gray": 150, "reagents": [[10940, 6]], "ri": 6345, "ri_skill": 70, "acquire": 0, "rod": 6218},
+            {"s": 52, "n": "Unknown source", "yellow": 100, "gray": 140, "reagents": [[10938, 1]], "ri": 0, "ri_skill": 0, "acquire": 0, "rod": 0},
+        ]
+        sources = dict(SOURCES, enchants=enchants)
+        rows = {r["name"]: r for r in build_addon_leveling.recipe_rows(CATALOG, sources)}
+        self.assertEqual([(rows[n]["how"], rows[n]["learn"]) for n in ("Starter", "Formula", "Unknown source")],
+                         [("s", 1), ("i", 70), ("?", 1)])
+        self.assertEqual((rows["Formula"]["product"], rows["Formula"]["sell"], rows["Formula"]["yellow"], rows["Formula"]["gray"]), (0, 0, 110, 150))
+        ids = build_addon_leveling.leveling_ids(CATALOG, sources)
+        self.assertTrue({10940, 10938, 6345} <= ids)
+        self.assertNotIn(0, ids)
+        text = build_addon_leveling.lua(CATALOG, sources)
+        self.assertIn('{51,4,70,110,150,0,1,0,"Formula","i",6345,{10940,6},6218},', text)
+
     def test_faction_sides(self):
         side = build_leveling_sources.side_of
         self.assertEqual(side({"FactionGroup": "3", "FriendGroup": "2", "EnemyGroup": "12"}), "A")

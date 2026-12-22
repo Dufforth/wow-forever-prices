@@ -131,13 +131,13 @@ end
 -- inmediatly"): a vendor buys at once. The auction house counts only for items that sell in numbers, and only up to
 -- about a day of their sales; the rest of what you make counts at the vendor's price.
 local SPEND_WEIGHT = 0.25 -- how much the gold paid up front counts beside the gold never coming back
--- A green recipe is used while a point still comes at least 1 craft in 4, and only when the whole route comes out
+-- A green recipe is used while a point still comes at least 1 craft in 8 (0.12), and only when the whole route comes out
 -- cheaper with it (user, 2026-11-29: "use green gear if is very cheap", "reach max level without loosing gold").
-local GREEN_CHANCE = 0.25
+local GREEN_CHANCE = 0.12
 -- Speed (user, 2026-12-06: "green gear that will take a lot of time to reach 5 or 10 points avoid that ... speed up and avoid
 -- gold lose"): crafting seconds cost gold in the plan, and a green point may not take more than this many seconds.
 local SECOND_VALUE = 2 -- copper per second of crafting
-local GREEN_MAX_SECONDS = 12 -- cast time / chance of a point, for a green recipe (orange and yellow are never held back)
+local GREEN_MAX_SECONDS = 20 -- cast time / chance of a point, for a green recipe (orange and yellow are never held back)
 Leveling.SECOND_VALUE, Leveling.GREEN_MAX_SECONDS = SECOND_VALUE, GREEN_MAX_SECONDS
 local CITY_PREFER = 0.15 -- an auction-house recipe must be this much cheaper to beat a capital trainer's (user, 2026-11-29)
 -- Sold in seven days: below this, "it sells" isn't a promise (the Disenchant tab's MIN_AH_SALES_PER_WEEK, as the Money tab)
@@ -599,7 +599,7 @@ function Leveling.Finish(plan, runs, ctx)
         local units = s.crafts * s.recipe[Lv.COUNT] - (s.given or 0)
         local back, atAH = BackOf(options, listed, s.candidate, units)
         s.back, s.atAH = math.floor(back), math.floor(atAH)
-        s.sell = Leveling.SellAdvice(s.recipe, prices, sold, units)
+        s.sell = s.recipe[Lv.PRODUCT] > 0 and Leveling.SellAdvice(s.recipe, prices, sold, units) or nil
         listed[s.recipe[Lv.PRODUCT]] = (listed[s.recipe[Lv.PRODUCT]] or 0) + s.atAH
     end
     for _, s in ipairs(plan.steps) do Leveling.Why(s, plan, ctx) end

@@ -48,6 +48,7 @@ end
 local function ItemIcon(id)
     return (C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(id)) or (GetItemIcon and GetItemIcon(id)) or "Interface\\Icons\\INV_Misc_QuestionMark"
 end
+Lv.ItemIcon = ItemIcon
 
 -- The game only knows an item's name once it has loaded it. Until then ask for it; the
 -- watcher below redraws when it arrives (GET_ITEM_INFO_RECEIVED).
@@ -60,6 +61,7 @@ local function ItemName(id)
     Lv.waitingForNames = true
     return DufforthTweaksHelperDE and DufforthTweaksHelperDE.MaterialName and DufforthTweaksHelperDE.MaterialName(id) or (L["Item "] .. id)
 end
+Lv.ItemName = ItemName
 
 function Lv.BagCount(id)
     if C_Item and C_Item.GetItemCount then return C_Item.GetItemCount(id) or 0 end
@@ -314,7 +316,7 @@ function Lv.ShowRowTooltip(line)
     end
     local s = row.learn or row.step
     local r, c = s.recipe, s.candidate
-    if GameTooltip.SetHyperlink then GameTooltip:SetHyperlink("item:" .. r[Lv.PRODUCT]) end
+    if GameTooltip.SetHyperlink then GameTooltip:SetHyperlink(Lv.RowLink(r)) end
     GameTooltip:AddLine(" ")
     if row.learn then
         GameTooltip:AddLine(L["Learn "] .. r[Lv.NAME] .. L[" for skill "] .. s.from .. " to " .. s.to, 0.45, 0.8, 1, true)
@@ -330,6 +332,7 @@ function Lv.ShowRowTooltip(line)
     if s.prerequisite then
         GameTooltip:AddLine(string.format(L["Made first because %s needs it (step %d): cheaper than buying it at the auction house."], s.forStep.recipe[Lv.NAME], s.no or 0), 0.35, 1, 0.7, true)
     end
+    Lv.EnchantTooltip(r)
     GameTooltip:AddLine(L["Materials for one craft"], 0.45, 0.8, 1)
     for _, part in ipairs(c.parts) do
         GameTooltip:AddDoubleLine(string.format(L["    %dx %s (%s)"], part.count, ItemName(part.id), SOURCE_WORDS[part.source] or "?"),
@@ -517,14 +520,14 @@ function Lv.Draw()
             line.cost:SetText(""); line.detail:SetText("")
         elseif row and row.cooldown then
             local s, r = row.step, row.step.recipe
-            line.icon:SetTexture(ItemIcon(r[Lv.PRODUCT]))
+            line.icon:SetTexture(Lv.RowIcon(r))
             line.name:SetText(r[Lv.NAME])
             line.sub:SetText((row.left and row.left > 0) and (L["Cooldown: ready in "] .. Leveling.Duration(row.left)) or L["|cff40c040Ready|r"])
             line.cost:SetText(Lv.Money(s.materials)); line.detail:SetText(L["materials"])
         elseif row and row.profit then
             local s, r = row.step, row.step.recipe
             local adv = s.sell
-            line.icon:SetTexture(ItemIcon(r[Lv.PRODUCT]))
+            line.icon:SetTexture(Lv.RowIcon(r))
             line.name:SetText(r[Lv.NAME])
             line.sub:SetText(Lv.SellWords(adv))
             line.cost:SetText("|cff40ff40+" .. Lv.Money(row.profit) .. "|r"); line.detail:SetText(L["a craft"])
@@ -556,7 +559,7 @@ function Lv.Draw()
             line.cost:SetText(""); line.detail:SetText("")
         elseif row and row.done then
             local s, r = row.step, row.step.recipe
-            line.icon:SetTexture(ItemIcon(r[Lv.PRODUCT])); line.icon:SetDesaturated(true)
+            line.icon:SetTexture(Lv.RowIcon(r)); line.icon:SetDesaturated(true)
             line.name:SetText(string.format(L["|cff808080%d-%d  %s|r"], s.from, s.to, r[Lv.NAME]))
             line.sub:SetText(string.format(L["|cff808080%d crafts. %s|r"], s.crafts, Lv.LearnLine(s.candidate)))
             line.cost:SetText("|cff40c040Done|r"); line.detail:SetText("")
@@ -598,14 +601,14 @@ function Lv.Draw()
             end
         elseif row and row.learn then
             local s = row.learn
-            line.icon:SetTexture(ItemIcon(s.recipe[Lv.RECIPE_ITEM] > 0 and s.recipe[Lv.RECIPE_ITEM] or s.recipe[Lv.PRODUCT]))
+            line.icon:SetTexture(s.recipe[Lv.RECIPE_ITEM] > 0 and ItemIcon(s.recipe[Lv.RECIPE_ITEM]) or Lv.RowIcon(s.recipe))
             line.name:SetText("|cffffd100Learn|r " .. s.recipe[Lv.NAME])
             line.sub:SetText(LearnAt(s) .. Lv.LearnLine(s.candidate))
             line.cost:SetText(Lv.Money(s.learning))
             line.detail:SetText("")
         elseif row then
             local s, r = row.step, row.step.recipe
-            line.icon:SetTexture(ItemIcon(r[Lv.PRODUCT]))
+            line.icon:SetTexture(Lv.RowIcon(r))
             if s.prerequisite then
                 line.name:SetText(string.format(L["|cff59ffb0Make first|r  %s%s|r"], COLORS[s.color], r[Lv.NAME]))
                 line.sub:SetText(string.format(L["|cffffffff%d crafts,|r used in step %d. %s"], s.crafts, s.no or 0, Lv.LearnLine(s.candidate)))
@@ -617,6 +620,7 @@ function Lv.Draw()
                 line.detail:SetText(s.back > 0 and (Lv.Money(s.back) .. " " .. Lv.SellTag(s)) or "")
             end
             line.cost:SetText(Lv.Money(s.materials + s.learning))
+            if Lv.IsEnchant(r) then Lv.EnchantLine(line, s) end
         end
     end
     local last = math.min(Lv.offset + Lv.VisibleRows(), #Lv.rows)
@@ -654,49 +658,6 @@ Leveling.where = Lv.placeNow
 function Lv.Now() return (GetTime and GetTime()) or 0 end
 
 local Have = Lv.BagCount
-
-function Lv.ReadMerchant()
-    local out = {}
-    -- Forever: C_MerchantFrame.GetItemInfo(index) -> { price, stackCount, numAvailable, isPurchasable, hasExtendedCost, ... }
-    local get = C_MerchantFrame and C_MerchantFrame.GetItemInfo
-    if not (GetMerchantNumItems and get) then return out end
-    for i = 1, GetMerchantNumItems() or 0 do
-        local ok, r = pcall(get, i)
-        r = ok and type(r) == "table" and r or {}
-        local id = GetMerchantItemID and GetMerchantItemID(i)
-        if not id and GetMerchantItemLink then id = tonumber(string.match(GetMerchantItemLink(i) or "", "item:(%d+)")) end
-        if id and type(r.price) == "number" and r.price > 0 and r.hasExtendedCost ~= true and r.isPurchasable ~= false and not out[id] then
-            out[id] = { index = i, price = r.price, bundle = r.stackCount or 1, available = r.numAvailable or -1 }
-        end
-    end
-    return out
-end
-
--- Buys the list, stopping when your money runs out. Returns copper spent and whether money ran short.
-local function BuyFromMerchant(buys)
-    local money = GetMoney and GetMoney() or math.huge
-    local spent, short = 0, false
-    for _, b in ipairs(buys) do
-        local purchases = b.purchases
-        if b.price > 0 then purchases = math.min(purchases, math.floor((money - spent) / b.price)) end
-        if purchases < b.purchases then short = true end
-        if purchases > 0 then
-            if b.bundle > 1 then
-                for _ = 1, purchases do BuyMerchantItem(b.index) end
-            else
-                local stack = math.max(1, (GetMerchantItemMaxStack and GetMerchantItemMaxStack(b.index)) or 20)
-                local left = purchases
-                while left > 0 do
-                    local n = math.min(left, stack)
-                    BuyMerchantItem(b.index, n)
-                    left = left - n
-                end
-            end
-            spent = spent + purchases * b.price
-        end
-    end
-    return spent, short
-end
 
 -- Opens one item in the game's own auction house, so you buy with the game's buttons. By item ID
 -- first (its own page, never a look-alike name), else by typing its name into the search box.
@@ -795,29 +756,6 @@ function Lv.Casting()
 end
 
 -- Opens a row's item on the auction house and says how many to buy.
--- Turns the vendor window to the page with that item and lights up its slot for a few seconds.
-local glow, glowTexture
-local function ShowAtVendor(index)
-    if not (MerchantFrame and MerchantFrame_Update) then return false end
-    local per = MERCHANT_ITEMS_PER_PAGE or 10
-    MerchantFrame.page = math.ceil(index / per)
-    MerchantFrame_Update()
-    local slot = _G[L["MerchantItem"] .. ((index - 1) % per + 1)]
-    local button = slot and (slot.ItemButton or _G[L["MerchantItem"] .. ((index - 1) % per + 1) .. "ItemButton"]) or slot
-    if button then
-        glow = glow or CreateFrame("Frame")
-        glow:SetParent(button); glow:ClearAllPoints(); glow:SetAllPoints(button)
-        if glow.SetFrameLevel and button.GetFrameLevel then glow:SetFrameLevel((button:GetFrameLevel() or 0) + 5) end
-        glowTexture = glowTexture or glow:CreateTexture(nil, "OVERLAY")
-        glowTexture:SetTexture("Interface\\Buttons\\CheckButtonHilight"); glowTexture:SetBlendMode("ADD")
-        glowTexture:SetAllPoints(glow)
-        glow:Show()
-        local shown = glow
-        if C_Timer then C_Timer.After(5, function() shown:Hide() end) end
-    end
-    return true
-end
-
 -- At a vendor: finds the row's item in the vendor window. At the auction house: opens it there.
 function Lv.SearchRow(row)
     local id, need = RowItem(row)
@@ -829,9 +767,10 @@ function Lv.SearchRow(row)
             Lv.current.status = { at = Lv.Now(), text = L["|cffffd100This vendor doesn't sell "] .. ItemName(id) .. ".|r" }
         else
             local unit = Lv.Money(math.floor(m.price / math.max(1, m.bundle) + 0.5))
-            local shown = ShowAtVendor(m.index)
+            local shown, page = Lv.ShowAtVendor(m.index)
             Lv.current.status = { at = Lv.Now(), text = string.format(L["|cffffd100%s:|r %s each here, buy %d more%s."], ItemName(id), unit, missing,
-                shown and L[" (lit up in the vendor window)"] or "") }
+                shown and L[" (lit up in the vendor window)"] or page and string.format(L[" (page %d of the vendor window)"], page) or "") }
+            Lv.OpenBuyBox(id, missing)
         end
         Leveling.Refresh()
         return
@@ -856,7 +795,7 @@ function Leveling.Where() return Lv.placeNow end
 -- A vendor comes first, then the auction house, then your profession window.
 function Lv.BuildAction(plan)
     if not plan or #plan.steps == 0 then return nil end
-    local busy = Lv.Now() < Lv.busyUntil
+    local busy = Lv.Now() < Lv.busyUntil or Lv.buying
     if Lv.placeNow.merchant then
         local buys, total = Leveling.VendorPlan(Leveling.ShoppingList(plan), Have, Lv.ReadMerchant())
         if #buys == 0 then
@@ -872,7 +811,7 @@ function Lv.BuildAction(plan)
             label = string.format(L["Buy %d items"], #buys), enabled = not busy, tip = tip,
             notice = string.format(L["|cffffd100This vendor sells %d things you need: %s.|r Hover Buy for the list."], #buys, Lv.Money(total)),
             run = function()
-                local spent, ranShort = BuyFromMerchant(buys)
+                local spent, ranShort = Lv.BuyFromMerchant(buys)
                 Lv.busyUntil = Lv.Now() + 2 -- until your bags update, so a second click can't buy twice
                 return string.format(L["Bought for %s%s."], Lv.Money(spent), ranShort and L[", then ran out of money"] or "")
             end,

@@ -66,7 +66,8 @@ local PERKS = {
     { "food", L["Eat fishing food"], L["When you have no fishing buff, the press eats the best food in your bags that gives Fishing (read from its tooltip) before casting. Sit until you're Well Fed: casting stands you up."] },
     { "loot", L["Auto loot"], L["Turns on the game's auto loot while you fish, and back to your setting afterwards."] },
     { "sound", L["Louder splash"], L["While you fish: sound effects at full volume; music, ambience, voices and the error speech off, so the splash is easy to hear. Your settings come back when you stop (unless you changed one yourself meanwhile). The volumes are in Keys and sound."] },
-    { "marker", L["Mark my bobber"], L["Our round icon bobs above your own bobber once it has landed, so you can tell it from anyone else's."] },
+    { "marker", L["Mark my bobber"], L["A big, bright icon bobs above your own bobber once it has landed, so you know where to watch for the splash."] },
+    { "timer", L["Line timer"], L["A bar under the fishing bar counts down how long your line stays out. It doesn't know when a fish bites: watch or listen for the splash."] },
     { "bar", L["Fishing bar"], L["A small bar on screen while a pole is equipped: click its icon to cast, and see your skill and bonus, lure time and catches. Drag it to move it."] },
     { "lock", L["Lock the bar"], L["The fishing bar stays where it is (Move pieces still moves it)."] },
     { "recap", L["Show what I caught"], L["A card for a few seconds after each catch: what it is, how many, and what it's worth (or First catch!)."] },
@@ -92,6 +93,47 @@ function F.KeyLabel(field)
     return key and (GetBindingText and S.Call(GetBindingText, key) or key) or nil
 end
 
+-- A key row: click, then press a key or a mouse button over the box (the left one cancels, the right one clears).
+-- ui = { Text, Tip, refreshers } of the panel.
+local function KeyRow(ui, parent, y, row)
+    ui.Text(parent, 8, y - 4, "GameFontHighlightSmall", 130):SetText(row[2])
+    local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
+    b:SetSize(150, 22); b:SetPoint("TOPLEFT", 140, y)
+    b:RegisterForClicks("AnyUp")
+    local capture = CreateFrame("Frame", nil, parent)
+    capture:Hide()
+    if capture.EnableKeyboard then capture:EnableKeyboard(true) end
+    if capture.SetPropagateKeyboardInput then capture:SetPropagateKeyboardInput(false) end
+    local function Take(key)
+        local name = F.KeyName(key, S.Call(IsAltKeyDown), S.Call(IsControlKeyDown), S.Call(IsShiftKeyDown))
+        if not name then return end
+        capture:Hide()
+        F.SetKey(name, row[1])
+    end
+    capture:SetScript("OnKeyDown", function(self, key)
+        if key == "ESCAPE" then self:Hide(); F.Refresh(); return end
+        Take(key)
+    end)
+    b:SetScript("OnClick", function(_, mouse)
+        if S.InCombat() then return end
+        if mouse == "RightButton" then capture:Hide(); F.SetKey(nil, row[1]); return end
+        local waiting = capture:IsShown()
+        if mouse ~= "LeftButton" then
+            if waiting then Take(F.MouseKey(mouse)) end
+        elseif waiting then
+            capture:Hide(); F.Refresh()
+        else
+            capture:Show()
+            b:SetText(L["Key or mouse button"])
+        end
+    end)
+    ui.Tip(b, row[3] .. "\n\n" .. L["A middle or side mouse button works too: click this box, then press the button over it. Esc cancels."])
+    ui.refreshers[#ui.refreshers + 1] = function()
+        if not capture:IsShown() then b:SetText(F.KeyLabel(row[1]) or L["Set a key"]) end
+    end
+    return b
+end
+
 function F.BuildPanel(page, width)
     local refreshers = {}
     local function Tip(owner, text)
@@ -113,6 +155,8 @@ function F.BuildPanel(page, width)
         if tip then Tip(b, tip) end
         return b
     end
+
+    local ui = { Text = Text, Tip = Tip, refreshers = refreshers }
 
     local title = Text(page, 8, -4, "GameFontNormal")
     local status = Text(page, 8, -22, "GameFontHighlightSmall")
@@ -138,39 +182,9 @@ function F.BuildPanel(page, width)
         views[v[1]] = f
     end
 
-    -- A key row: click, then press a key; right-click clears it.
-    local function KeyRow(parent, y, row)
-        Text(parent, 8, y - 4, "GameFontHighlightSmall", 130):SetText(row[2])
-        local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
-        b:SetSize(150, 22); b:SetPoint("TOPLEFT", 140, y)
-        b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-        local capture = CreateFrame("Frame", nil, parent)
-        capture:Hide()
-        if capture.EnableKeyboard then capture:EnableKeyboard(true) end
-        if capture.SetPropagateKeyboardInput then capture:SetPropagateKeyboardInput(false) end
-        capture:SetScript("OnKeyDown", function(self, key)
-            if key == "ESCAPE" then self:Hide(); F.Refresh(); return end
-            local name = F.KeyName(key, S.Call(IsAltKeyDown), S.Call(IsControlKeyDown), S.Call(IsShiftKeyDown))
-            if not name then return end
-            self:Hide()
-            F.SetKey(name, row[1])
-        end)
-        b:SetScript("OnClick", function(_, mouse)
-            if S.InCombat() then return end
-            if mouse == "RightButton" then capture:Hide(); F.SetKey(nil, row[1]); return end
-            capture:Show()
-            b:SetText(L["Press a key (Esc cancels)"])
-        end)
-        Tip(b, row[3])
-        refreshers[#refreshers + 1] = function()
-            if not capture:IsShown() then b:SetText(F.KeyLabel(row[1]) or L["Set a key"]) end
-        end
-        return b
-    end
-
     -- ---- Main view ----
     local main = views.main
-    KeyRow(main, 0, KEY_ROWS[1])
+    KeyRow(ui, main, 0, KEY_ROWS[1])
     local back = Btn(main, L["Weapons back"], 110, L["Puts your weapons and own gear back on now."], function() F.GearBack() end)
     back:SetPoint("TOPRIGHT", -6, 0)
     refreshers[#refreshers + 1] = function() if back.SetEnabled then back:SetEnabled(S.DB().weapons ~= nil) end end
@@ -201,7 +215,7 @@ function F.BuildPanel(page, width)
 
     -- ---- Keys and sound ----
     local keys = views.keys
-    for i, row in ipairs(KEY_ROWS) do KeyRow(keys, -(i - 1) * 26, row) end
+    for i, row in ipairs(KEY_ROWS) do KeyRow(ui, keys, -(i - 1) * 26, row) end
     Text(keys, 8, -4 * 26 - 6, "GameFontNormal"):SetText(L["Volumes while you fish (Louder splash on)"])
     for i, v in ipairs(VOLUMES) do
         local vy = -4 * 26 - 26 - (i - 1) * 24

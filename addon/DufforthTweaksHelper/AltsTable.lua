@@ -1,29 +1,32 @@
 -- The Alts tab: one table, one row per character (rows: AltsData.lua). Columns are as wide as their measured text; when
--- the window is too narrow "Full in" then "Where" go to the hover, then only the name is cut.
+-- the window is too narrow "Full in" then "Where" go to the hover, then only the name is cut. Level is the first
+-- column and always stays (user, 2026-12-20: "level first").
 local L = DufforthTweaksHelperL or setmetatable({}, { __index = function(_, k) return k end })
 local T = DufforthTweaksHelperAltsTable or {}
 DufforthTweaksHelperAltsTable = T
 
-local ROW_H, TOP, ICON, SLOT_GAP, SLOT_H = 20, -40, 14, 4, 16
+local ROW_H, TOP, ICON, SLOT_GAP, SLOT_H = 20, -40, 14, 2, 16
 local MAIL_ICON = "Interface\\Minimap\\Tracking\\Mailbox"
 local MAX_TABLE = 560 -- the table stays about this wide however wide the window is
-local ALERT_BAND = { full = { 0.55, 0.12, 0.12, 0.35 }, soon = { 0.45, 0.36, 0.05, 0.30 } }
+local ALERT_BAND = { wasted = { 0.36, 0.08, 0.52, 0.40 }, urgent = { 0.55, 0.12, 0.12, 0.35 } } -- by R.State
+local ZZZ_W = 16 -- the inn mark at the right end of the Rested bar; measured on each redraw (bigger fonts)
 local ME_BAND = { 0.30, 0.55, 0.90, 0.14 }
-local DROP_ORDER = { "full", "where", "level" } -- the columns that go to the hover first when the window is narrow
+local DROP_ORDER = { "full", "where", "zzz" } -- zzz: the inn mark (it is in the row hover as Where) -- the columns that go to the hover first when the window is narrow
 -- {buff icons, buff times shown}, tried in this order. Every cooldown always shows (user, 2026-12-13: "im only seeing 1
 -- cooldown of 2"); the buffs give up their time (in the hover) and then icons.
 local TRIES = { { T.MAX_BUFF, true }, { T.MAX_BUFF, false }, { 2, false }, { 1, false } }
 
 local function Columns()
     return {
+        { key = "level", min = 18, j = "CENTER", title = L["Lvl"], sort = "level", tip = L["Level now."] },
         { key = "class", min = 18, j = "LEFT", title = "" },
-        { key = "name", min = 80, j = "LEFT", title = L["Character"], sort = "name", tip = L["Character name."] },
-        { key = "level", min = 20, j = "CENTER", title = L["Lvl"], tip = L["Level now."] },
+        { key = "name", min = 60, j = "LEFT", title = L["Name"], sort = "name",
+            tip = L["When most characters share a first name, only the last name shows. The full name is in the hover."] },
         { key = "cd", min = 40, j = "LEFT", title = L["Cooldowns"], sort = "cd",
             tip = L["Profession cooldowns, soonest first. Green: ready. On your own character, click a ready one to craft it, search for what it needs or use it."] },
         { key = "rested", min = 44, j = "CENTER", title = L["Rested"], sort = "rested",
-            tip = L["Rested XP saved up. The bar is full when no more fits."] .. "\n"
-                .. L["Red: full. Gold: full within 1 day. Green: use it. Grey: little."] },
+            tip = L["Rested XP as a part of a level; 150% is the most. zzz: logged out in an inn or city."] .. "\n"
+                .. L["Purple: full, rest is wasted. Red: full within 1 day. Gold: a level or more. Green: half a level. Grey: less."] },
         { key = "full", min = 46, j = "RIGHT", title = L["Full in"], tip = L["Time until no more rest fits."] },
         { key = "buff", min = 30, j = "LEFT", title = L["Buffs"],
             tip = L["World buffs and the time left. The timer runs only while the character is logged in."] },
@@ -61,6 +64,7 @@ local function NewRow(page, inner, redraw)
     r.track = r:CreateTexture(nil, "BORDER"); r.track:SetHeight(ROW_H - 6); r.track:SetColorTexture(1, 1, 1, 0.08)
     r.bar = r:CreateTexture(nil, "ARTWORK"); r.bar:SetHeight(ROW_H - 6)
     r.classIcon = r:CreateTexture(nil, "OVERLAY"); r.classIcon:SetSize(16, 16)
+    r.zzz = R.Line(r, "GameFontNormalSmall", 0, -4, ZZZ_W, "RIGHT"); r.zzz:SetText("zzz")
     r.cells = {}
     for _, c in ipairs(Columns()) do
         if c.key == "name" or c.key == "level" or c.key == "rested" or c.key == "full" or c.key == "where" then
@@ -136,8 +140,8 @@ local function FillBuff(slot, b)
     local R = DufforthTweaksHelperRested
     slot.icon:SetTexture(b.icon or "Interface\\Icons\\INV_Misc_QuestionMark")
     slot.fs:SetText(R.Brief(b.left))
-    slot.tip = b.name .. "\n" .. string.format(L["%s left"], R.Clock(b.left)) .. "\n"
-        .. L["The timer runs only while this character is logged in and starts over when the buff is received again."]
+    slot.tip = b.name .. "\n" .. R.TipRow(L["Left"], R.Paint("good", R.Duration(b.left))) .. "\n"
+        .. R.TipNote(L["Paused while logged out"])
 end
 
 -- Places the slots of a cell at `x` (row coordinates), each `slotW` wide.
@@ -157,6 +161,7 @@ function T.Build(page, width)
     local inner = width - 24
     local allCols = Columns()
     local redraw
+    local zzzOn = true
     local function HoverLine(y)
         local box = CreateFrame("Frame", nil, page)
         box:SetPoint("TOPLEFT", 8, y); box:SetSize(inner + 4, 14); box:EnableMouse(true)
@@ -169,9 +174,12 @@ function T.Build(page, width)
     local heads = {}
     for _, c in ipairs(allCols) do
         local btn = CreateFrame("Button", nil, page)
-        btn:SetSize(c.min, 14)
+        btn:SetSize(c.min, 14); btn:RegisterForClicks("LeftButtonUp")
+        btn:SetFrameLevel((page:GetFrameLevel() or 0) + 5) -- over anything a row may stretch into
         local text = R.Line(btn, "GameFontDisableSmall", 0, 0, c.min, c.j)
-        btn:SetScript("OnEnter", function(self) R.Tip(self, c.sort and (c.tip .. "\n" .. L["Click to sort."]) or c.tip) end)
+        local tip = c.tip and ((c.title ~= "" and (c.title .. "\n") or "") .. c.tip
+            .. (c.sort and ("\n" .. R.TipNote(L["Click to sort."])) or ""))
+        btn:SetScript("OnEnter", function(self) R.Tip(self, tip) end)
         btn:SetScript("OnLeave", Leave)
         if c.sort then btn:SetScript("OnClick", function() T.SetSort(c.sort); redraw() end) end
         local grip = CreateFrame("Button", nil, page)
@@ -230,9 +238,11 @@ function T.Build(page, width)
             widths[c.key] = R.TextWidth(heads[c.key].fs)
         end
         local cdW, buffW, cdN, buffN = 0, 0, 0, 0
+        local short = T.ShortNames(list)
         for k = 1, shown do
             local row, r = list[k], rows[k]
             local cells = R.Cells(row)
+            cells.name = short[row.key] or cells.name
             for key, fs in pairs(r.cells) do
                 fs:SetText(cells[key] or "")
                 widths[key] = math.max(widths[key] or 0, R.TextWidth(fs))
@@ -242,6 +252,8 @@ function T.Build(page, width)
             if not caps.text then for _, s in ipairs(r.buff) do s.fs:SetText("") end end
             if row.auc and A and A.Waiting(row.auc) then r.auc.icon:SetTexture(MAIL_ICON); r.auc.icon:Show() else r.auc.icon:Hide() end
         end
+        if shown > 0 then ZZZ_W = math.max(16, math.ceil(R.TextWidth(rows[1].zzz)) + 2) end
+        widths.rested = (widths.rested or 0) + ZZZ_W -- room for the inn mark right of the text
         local cdSlot, buffSlot = ICON + 3 + cdW, caps.text and ICON + 3 + buffW or ICON
         widths.cd = math.max(widths.cd, cdN * cdSlot + math.max(0, cdN - 1) * SLOT_GAP)
         widths.buff = math.max(widths.buff, buffN * buffSlot + math.max(0, buffN - 1) * SLOT_GAP)
@@ -255,7 +267,8 @@ function T.Build(page, width)
         local function need()
             local used, n = 0, 0
             for _, c in ipairs(allCols) do
-                if not dropped[c.key] then used = used + math.max(c.min, (widths[c.key] or 0) + 3); n = n + 1 end
+                local w = (widths[c.key] or 0) - (c.key == "rested" and dropped.zzz and ZZZ_W or 0)
+                if not dropped[c.key] then used = used + math.max(c.min, w + 3); n = n + 1 end
             end
             return used + 5 * (n - 1)
         end
@@ -267,21 +280,25 @@ function T.Build(page, width)
         local x = function(key) return byKey[key] and byKey[key].x - 8 end
         for key, fs in pairs(r.cells) do
             local c = byKey[key]
-            if c then fs:SetPoint("TOPLEFT", c.x - 8, -3); fs:SetWidth(c.w) else fs:SetText("") end
+            local pad = key == "rested" and zzzOn and ZZZ_W or 0 -- the Rested text keeps clear of the inn mark
+            if c then fs:SetPoint("TOPLEFT", c.x - 8, -3); fs:SetWidth(math.max(1, c.w - pad)) else fs:SetText("") end
         end
-        r.classIcon:SetPoint("TOPLEFT", 4, -2)
+        r.classIcon:SetPoint("TOPLEFT", x("class"), -2)
         R.SetClassIcon(r.classIcon, row.class)
         local cells = R.Cells(row)
         local bar = byKey.rested
         r.track:SetPoint("TOPLEFT", bar.x - 8, -2); r.track:SetWidth(bar.w)
         r.bar:SetPoint("TOPLEFT", bar.x - 8, -2)
         local color = R.COLORS[cells.state]
-        if cells.fill > 0 then
-            r.bar:SetWidth(math.max(2, cells.fill * bar.w)); r.bar:SetColorTexture(color[1], color[2], color[3], 0.45); r.bar:Show()
+        if cells.fill > 0 then -- full rest is a solid bar that reads "Full" (user, 2026-12-20: "showed in a different way that i notice")
+            r.bar:SetWidth(math.max(2, cells.fill * bar.w))
+            r.bar:SetColorTexture(color[1], color[2], color[3], cells.state == "wasted" and 0.9 or 0.45); r.bar:Show()
         else
             r.bar:Hide()
         end
-        local band = row.me and ME_BAND or ALERT_BAND[cells.alert]
+        r.zzz:SetPoint("TOPLEFT", bar.x - 8 + bar.w - ZZZ_W, -4); r.zzz:SetWidth(ZZZ_W)
+        r.zzz:SetShown(zzzOn and cells.resting and not row.maxed or false)
+        local band = row.me and ME_BAND or ALERT_BAND[cells.state]
         if band then r.band:SetColorTexture(unpack(band)) else r.band:SetColorTexture(1, 1, 1, k % 2 == 0 and 0.03 or 0) end
         if cells.alert and not row.maxed then r.accent:SetColorTexture(color[1], color[2], color[3], 1); r.accent:Show() else r.accent:Hide() end
         PlaceSlots(r.cd, math.min(#row.cds, caps.cd), x("cd"), extra.cd)
@@ -291,20 +308,21 @@ function T.Build(page, width)
         r.auc.key = row.auc and row.auc.key or nil
         r.auc.tip = row.auc and DufforthTweaksHelperAuctions.RowTip(row.auc, now) or nil
         r.tip = R.RowTip(row)
-        local days = row.seen and not row.me and math.floor((now - row.seen) / 86400) or 0
-        if days >= 1 then r.tip = r.tip .. "\n" .. string.format(L["Not seen for %d days."], days) end
         r.del:SetPoint("TOPLEFT", x("del"), -2); r.del:SetShown(not row.me)
         r.del.key, r.del.name = row.key, row.name
         r.del.fs:SetText(T.confirm == row.key and R.Paint("full", "x?") or "x")
         -- what does not fit in the cell is in the hover of its last slot
         if #row.cds > caps.cd then
             local more = {}
-            for i = caps.cd + 1, #row.cds do more[#more + 1] = (row.cds[i].label or row.cds[i].what) .. ": " .. (row.cds[i].left <= 0 and L["Ready"] or R.Duration(row.cds[i].left)) end
+            for i = caps.cd + 1, #row.cds do
+                local o = row.cds[i]
+                more[#more + 1] = R.TipRow(o.label or o.what, o.left <= 0 and R.Paint("good", L["Ready"]) or R.Duration(o.left))
+            end
             r.cd[caps.cd].tip = (r.cd[caps.cd].tip or "") .. "\n" .. table.concat(more, "\n")
         end
         if #row.buffs > caps.buff then
             local more = {}
-            for i = caps.buff + 1, #row.buffs do more[#more + 1] = row.buffs[i].name .. ": " .. R.Duration(row.buffs[i].left) end
+            for i = caps.buff + 1, #row.buffs do more[#more + 1] = R.TipRow(row.buffs[i].name, R.Duration(row.buffs[i].left)) end
             r.buff[caps.buff].tip = (r.buff[caps.buff].tip or "") .. "\n" .. table.concat(more, "\n")
         end
     end
@@ -329,11 +347,13 @@ function T.Build(page, width)
             end
             if fits then break end
         end
+        zzzOn = not dropped.zzz
+        if not zzzOn then widths.rested = widths.rested - ZZZ_W end
         local tableW = R.Fit(cols, widths, math.min(inner, MAX_TABLE))
         -- a very narrow window: the name is cut further, never a cooldown or the mailbox
         local over = -inner + 5 * (#cols - 1)
         for _, c in ipairs(cols) do over = over + math.max(c.min, c.key == "cd" and widths.cd or c.w) end
-        for _, c in ipairs(cols) do if c.key == "name" and over > 0 then c.w, c.min = math.max(50, c.w - over), 50 end end
+        for _, c in ipairs(cols) do if c.key == "name" and over > 0 then c.w, c.min = math.max(40, c.w - over), 40 end end
         local x = 12
         for _, c in ipairs(cols) do
             c.w = math.max(c.min, T.ColWidth(c.key) or c.w)
@@ -365,8 +385,6 @@ function T.Build(page, width)
             if k <= shown then
                 r:SetPoint("TOPLEFT", 8, TOP - (k - 1) * ROW_H); r:SetSize(tableW + 8, ROW_H - 2)
                 PlaceRow(r, row, k, now, cols, byKey, slotInfo, fitCaps)
-                                if dropped.level then r.tip = r.tip .. "\n" .. L["Lvl"] .. " " .. tostring(row.level) end
-                if dropped.full then r.tip = r.tip .. "\n" .. string.format(L["Full in %s"], R.Duration(row.left)) end
                 r:Show()
             else
                 r:Hide()

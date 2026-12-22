@@ -249,11 +249,11 @@ function S.SetAttributes(action, value)
 end
 
 -- A key (or mouse button) still held down: "SHIFT-F" checks F.
-local MOUSE = { BUTTON1 = "LeftButton", BUTTON2 = "RightButton", BUTTON3 = "MiddleButton", BUTTON4 = "Button4", BUTTON5 = "Button5" }
 local function Held(key)
     if not key then return false end
     local base = string.match(key, "([^%-]+)$") or key
-    if MOUSE[base] then return S.Call(IsMouseButtonDown, MOUSE[base]) == true end
+    local mouse = F.MouseButton(base)
+    if mouse then return S.Call(IsMouseButtonDown, mouse) == true end
     return S.Call(IsKeyDown, base) == true
 end
 

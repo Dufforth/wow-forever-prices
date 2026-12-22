@@ -53,6 +53,13 @@ function M:SetNormalFontObject(o) self.size = FONT[o] or self.size end
 function M:SetWordWrap(v) self.nowrap = not v end
 function M:SetJustifyH(v) self.justify = v end
 function M:SetNormalTexture() end
+function M:SetParent(parent)
+    local old = self.parent and rawget(self.parent, "children")
+    if old then for i = #old, 1, -1 do if old[i] == self then table.remove(old, i) end end end
+    self.parent = parent
+    local new = parent and rawget(parent, "children")
+    if new then new[#new + 1] = self end
+end
 function M:GetParent() return self.parent end
 function M:IsVisible() local o = self while o do if not o.shown then return false end o = o.parent end return true end
 function M:IsMouseOver() return false end

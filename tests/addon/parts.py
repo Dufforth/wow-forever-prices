@@ -2,12 +2,12 @@
 load all its parts, in order, through expand()."""
 
 PARTS = {
-    "Fishing.lua": ["Fishing.lua", "FishingGame.lua", "FishingCatch.lua", "FishingPanel.lua"],
+    "Fishing.lua": ["Fishing.lua", "FishingGame.lua", "FishingCatch.lua", "FishingPanel.lua", "FishingTimer.lua"],
     "Grind.lua": ["Grind.lua", "GrindLog.lua", "GrindGame.lua", "GrindPanel.lua", "GrindKills.lua"],
     "Guide.lua": ["Guide.lua", "GuideSteps.lua", "GuideExtras.lua"],
-    "Leveling.lua": ["Leveling.lua", "LevelingGame.lua", "LevelingPanel.lua", "LevelingDone.lua", "LevelingCraft.lua", "LevelingUI.lua"],
+    "Leveling.lua": ["Leveling.lua", "LevelingGame.lua", "LevelingPanel.lua", "LevelingBuy.lua", "LevelingEnchant.lua", "LevelingDone.lua", "LevelingCraft.lua", "LevelingUI.lua"],
     "GuideRx.lua": ["GuideRx.lua", "GuideRxPoints.lua", "GuideRxText.lua"],
-    "GuideUI.lua": ["GuideUI.lua", "GuideUIMap.lua", "GuideUIData.lua", "GuideUIBox.lua", "GuideUIList.lua", "GuideUIMenu.lua", "GuideUIArrow.lua"],
+    "GuideUI.lua": ["GuideUI.lua", "GuideUIFlight.lua", "GuideUIMap.lua", "GuideUIData.lua", "GuideUIBox.lua", "GuideUIList.lua", "GuideUIMenu.lua", "GuideUIArrow.lua"],
     "Gear.lua": ["GearSpec.lua", "Gear.lua"],
     "Crafts.lua": ["Crafts.lua", "CraftsData.lua"],
     "Crafting.lua": ["Crafting.lua", "CraftingView.lua", "CraftingStock.lua", "CraftingTab.lua"],

@@ -2,6 +2,37 @@
 
 Newest first. Every release on the website gets an entry here.
 
+## 4.39.1 (not released yet)
+
+- Alts tab (user, 2026-12-20): Rested shows % of a level (cap 150%), coloured grey <50%, green 50-99%, gold 100%+, red when full within a day; full rest is a purple "Full" bar with a purple stripe and row tint. Lvl is the first column; an inn "zzz" sits at the bar's right end (moves to the hover on very narrow windows). A first name most rows share is left out (full name in the hover). Short times: minutes, hours under a day, then days with one decimal ("1.5d"). Sort by Lvl (highest first), Name, Cooldowns, Rested or Mail; column titles take clicks above the rows. A cooldown is dropped when its profession is gone (Leatherworking for the Salt Shaker, even with the shaker still in the bags) or the Salt Shaker is no longer in bags or bank. Hovers for rows, mail, cooldowns, buffs and column titles are now a few coloured, labelled lines. Not tried in game.
+
+A new file was added: restart the game once after updating.
+
+### Professions
+
+- The profession plan changes recipe less often: a green recipe now stays while one craft in eight still gives a
+  point (was one in four) and up to 20 seconds per point (was 12). On Tailoring 1-300 this means 14 recipe changes
+  instead of 16 and about 100 gold less; other professions change by one or two steps. Saved main plans are worked
+  out again once.
+- The Enchanting guide now uses the enchants that make no item (cast on the same item again and again), so it can
+  pick a cheap one instead of an expensive craft. Enchants with no known source are only used once you know them.
+  The button shows the enchant in your window: you pick the item and press Enchant yourself.
+- Your saved Enchanting plan is worked out again once; bracket plans stay until you press Rebuild.
+- Search on a material at a vendor now opens a small box: type any amount and press Buy or Enter. It shows how many
+  you get and the total first (bundles are rounded up), and says if stock, money or bag space cut it. Large amounts
+  are bought a stack at a time; closing the vendor or pressing Escape stops it. Not yet tried in game.
+
+### Fewer "blocked from an action" errors (not yet tried in game)
+- The guide's "fly to ...?" question is now the addon's own small window. Closing the flight map closes it.
+- Search on a vendor material no longer turns the vendor's page for you: it says which page the item is on, and lights
+  it up when you turn to that page. Buying from the box works the same on any page.
+- The spell value colour picker and the disenchant tooltip no longer store anything on the game's own windows.
+
+### Fishing
+- The fishing, jump, lure and gear keys can be a middle or side mouse button: click the key box, then press the mouse button over it. Before, the box only listened to the keyboard. Not yet tried in game.
+- The icon over your bobber is bigger and brighter. Not yet tried in game.
+- New line timer: a bar counts down how long your line stays out (switch in the Fishing tab). It does not detect bites. Not yet tried in game.
+
 ## 4.39.0 (2026-12-13)
 
 New files were added: restart the game once after updating. Not yet tried in game unless noted.

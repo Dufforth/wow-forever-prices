@@ -32,7 +32,7 @@ F.BUTTON = "DufforthTweaksHelperFishButton"
 F.WAIT = "DufforthTweaksHelperFishWait"
 F.MODIFIERS = { LSHIFT = true, RSHIFT = true, LCTRL = true, RCTRL = true, LALT = true, RALT = true }
 -- Options and their defaults (sounds and the bar lock start off).
-F.DEFAULTS = { doubleClick = true, pole = true, lure = true, food = true, loot = true, sound = true, bar = true, marker = true,
+F.DEFAULTS = { doubleClick = true, pole = true, lure = true, food = true, loot = true, sound = true, bar = true, marker = true, timer = true,
     recap = true, lock = false, alertCatch = false, alertEscape = true, alertRemind = false }
 -- Volumes while fishing (0 to 1; the game volume -1 = keep yours), and the extra keys.
 F.NUMBERS = { volMaster = -1, volSFX = 1, volMusic = 0, volAmbience = 0 }
@@ -183,6 +183,18 @@ end
 function F.KeyName(key, alt, ctrl, shift)
     if not key or F.MODIFIERS[key] then return nil end
     return (alt and "ALT-" or "") .. (ctrl and "CTRL-" or "") .. (shift and "SHIFT-" or "") .. key
+end
+
+-- Mouse buttons have two names: clicks and IsMouseButtonDown say "Button4", bindings say "BUTTON4".
+local MOUSE = { LeftButton = "BUTTON1", RightButton = "BUTTON2", MiddleButton = "BUTTON3" }
+function F.MouseKey(button)
+    local n = string.match(button or "", "^Button(%d+)$")
+    return MOUSE[button] or (n and "BUTTON" .. n) or nil
+end
+function F.MouseButton(key)
+    for button, name in pairs(MOUSE) do if name == key then return button end end
+    local n = string.match(key or "", "^BUTTON(%d+)$")
+    return n and "Button" .. n or nil
 end
 
 -- The game's settings while you fish, by name: the bobber as your interact key's target (all around you,

@@ -117,13 +117,24 @@ def plain(t):
     return re.sub(r"\|c\w{8}|\|r", "", t)
 
 
+SHORT = ("Ana", "Bo", "Cy", "Di")  # every row is "Testchar <last name>", so the table shows only the last name
+
+
 def names_in_order():
-    its = sorted((i for i in items().values() if plain(i.text).startswith("Testchar") and i.y < -40), key=lambda i: -i.y)
-    return [plain(i.text) for i in its]
+    its = sorted((i for i in items().values() if plain(i.text) in SHORT and i.y < -40), key=lambda i: -i.y)
+    return ["Testchar " + plain(i.text) for i in its]
 
 
 page = build()
 names = names_in_order()
+check("a first name every row shares is left out (user, 2026-12-20: 'names is to wider')",
+      not any(plain(i.text).startswith("Testchar") for i in items().values() if i.y < -40), names)
+ShortNames = g.DufforthTweaksHelperAltsTable.ShortNames
+mixed = ShortNames(lua.eval('{ { key = 1, name = "Testchar Ana" }, { key = 2, name = "Testchar Bo" }, { key = 3, name = "Other Name" } }'))
+check("short names: shared by most rows only; unique names stay whole", mixed[1] == "Ana" and mixed[2] == "Bo" and mixed[3] is None,
+      (mixed[1], mixed[2], mixed[3]))
+half = ShortNames(lua.eval('{ { key = 1, name = "Testchar Ana" }, { key = 2, name = "Testchar Bo" }, { key = 3, name = "Other" }, { key = 4, name = "Fourth" } }'))
+check("short names: a first name shared by only half keeps whole names", half[1] is None, half[1])
 check("one row per character, no name repeated, level-60 characters included", sorted(names) == ["Testchar Ana", "Testchar Bo", "Testchar Cy", "Testchar Di"], names)
 texts = [plain(i.text) for i in items().values()]
 check("no cooldown, rested or auction section is added: only one set of column titles",
@@ -148,6 +159,13 @@ page = build()
 check("the sort is remembered after a reload", names_in_order() == ["Testchar Di", "Testchar Bo", "Testchar Ana", "Testchar Cy"] and g.DufforthTweaksHelperDB.altsSort.key == "rested")
 click_header("Mail")
 check("sorted by mail: what waits in the mail first", names_in_order()[0] == "Testchar Bo", names_in_order())
+click_header("Lvl")
+check("sorted by level: highest first (user, 2026-12-20: 'why i cannot sort by level by rested or by name')",
+      names_in_order() == ["Testchar Ana", "Testchar Cy", "Testchar Bo", "Testchar Di"], names_in_order())
+click_header("Name")
+check("sorted by name: A to Z", names_in_order() == ["Testchar Ana", "Testchar Bo", "Testchar Cy", "Testchar Di"], names_in_order())
+click_header("Name")
+check("name reversed: Z to A", names_in_order() == ["Testchar Di", "Testchar Cy", "Testchar Bo", "Testchar Ana"], names_in_order())
 lua.execute("DufforthTweaksHelperDB.altsSort = nil")
 build()
 
@@ -179,7 +197,7 @@ for window in (420, 600, 760):
         check("window 760: Full in and Where columns are there", {"Full in", "Where"} <= {plain(i.text) for i in its}, sorted({(plain(i.text), i.y, i.x) for i in its})[:30])
     elif window == 420:
         check("window 420: Full in and Where moved to the hover, the rest stays", not ({"Full in", "Where"} & {plain(i.text) for i in its})
-              and {"Character", "Rested", "Cooldowns v", "Buffs", "Mail"} <= {plain(i.text) for i in its}, [plain(i.text) for i in its][:14])
+              and {"Name", "Lvl", "Rested", "Cooldowns v", "Buffs", "Mail"} <= {plain(i.text) for i in its}, [plain(i.text) for i in its][:14])
 page = build()
 
 
@@ -189,14 +207,15 @@ def slots():
 
 
 def slot_for(label):
-    return [s for s in slots() if s.tip.split("\n")[0].endswith(label)]
+    return [s for s in slots() if s.tip.split("\n")[0].split("\t")[0].endswith(label)]  # title line: "label\tcharacter"
 
 
 check("only the logged-in character has clickable cooldowns", all("Testchar Ana" in s.tip for s in slots()) and len(slots()) == 2, [s.tip[:30] for s in slots()])
 check("a cooldown that is not ready has no button; another character's ready one says to log in", True)
 tr = slot_for("Transmute: Arcanite")[0]
 check("missing materials: Search on the transmute and on the salt", tr.action.kind == "search" and slot_for("Refined Salt")[0].action.kind == "search")
-check("the hover lists the materials with have/need", "Item 12359: 0/1" in tr.tip and "Click: search" in tr.tip, tr.tip)
+check("the hover lists the materials with have/need", "Item 12359\t" in tr.tip and "0/1" in tr.tip and "Click: search" in tr.tip
+      and "Makes\tTransmute: Arcanite" not in tr.tip, tr.tip)  # labelled rows, the title not repeated
 lua.execute("AuctionHouseFrame = { IsShown = function() return true end, SearchBar = { SetSearchText = function(_, t) BOX = t end, StartSearch = function() DONE[#DONE + 1] = 'search ' .. BOX end } }")
 tr.scripts.OnClick(tr)
 check("click on the transmute: searches the first missing material, not the salt", g.DONE[len(g.DONE)] == "search Item 12359", list(g.DONE.values()))
@@ -216,7 +235,7 @@ lua.execute("COMBAT = false")
 # short times: minutes up to 99, then only hours, then days and hours
 R = g.DufforthTweaksHelperRested
 check("short time: 99 min is minutes, 100 min is hours only, a day adds days",
-      [R.Brief(t) for t in (59, 60 * 99, 60 * 100, 3600 * 5 + 1800, 86400 + 3 * 3600)] == ["0m", "99m", "1h", "5h", "1d 3h"],
+      [R.Brief(t) for t in (59, 60 * 99, 60 * 100, 3600 * 5 + 1800, 86400 + 3 * 3600)] == ["0m", "99m", "1h", "5h", "1.1d"],
       [R.Brief(t) for t in (59, 60 * 99, 60 * 100, 3600 * 5 + 1800, 86400 + 3 * 3600)])
 
 # resizing: a dragged width is kept, narrows the cell and moves the next column
@@ -244,7 +263,7 @@ page = build(504)
 check("a mailbox icon only on the character with mail (Bo)", len(icons()) == 1, len(icons()))
 check("no mail count text and no colour legend line", not any("Check mail" in plain(i.text) or "Red: full" in plain(i.text) for i in items().values()))
 btn = icons()[0].parent
-check("its hover says the kind, how many and the listings", "Expired items in the mail: 1" in plain(btn.tip) and "Linen Cloth" in btn.tip, btn.tip)
+check("its hover says the kind, how many and the listings", "Expired\t" in plain(btn.tip) and "Linen Cloth x5" in btn.tip, btn.tip)
 lua.execute("""MAIL = { "Auction won: Iron Bar", "Outbid on Copper Bar", "Auction canceled: Silk Cloth" }
 GetInboxNumItems = function() return #MAIL, #MAIL end
 GetInboxHeaderInfo = function(i) return nil, nil, nil, MAIL[i], nil, nil, 30 end
@@ -257,5 +276,25 @@ lua.execute('DufforthTweaksHelperAuctions.OnEvent(nil, "CHAT_MSG_SYSTEM", "You h
 check("the outbid chat line is counted", A.Summary(A.Store()["Player-1-000A"], g.NOW).outbid == 1)
 T.ResetColWidths()
 check("reset goes back to automatic widths", T.ColWidth("name") is None)
+
+# user, 2026-12-20: "i change profesion with druid i dont have salt shaker anymore"
+C = g.DufforthTweaksHelperCooldowns
+mine = lambda: g.DufforthTweaksHelperDB.cooldowns["Player-1-000A"].list
+lua.execute("BAGS = { [15846] = 1 }; DufforthTweaksHelperDB.cooldowns['Player-1-000A'].list.salt = { readyAt = NOW + 9999 }")
+lua.execute("DufforthTweaksHelper = DufforthTweaksHelper or {}; DufforthTweaksHelper.Professions = function() return { Alchemy = 300, Herbalism = 300 } end")
+C.ScanCarried()
+check("Leatherworking dropped, shaker still in the bags: the Salt Shaker cooldown is dropped", mine().salt is None, [k for k in mine().keys()])
+lua.execute("DufforthTweaksHelper.Professions = function() return {} end")  # the game not ready: decides nothing
+lua.execute("BAGS = {}")
+C.ScanCarried()
+check("Salt Shaker gone from bags and bank: its cooldown is dropped; a known transmute stays",
+      mine().salt is None and mine().transmute is not None, [k for k in mine().keys()])
+lua.execute("IsPlayerSpell = function() return false end")
+C.ScanCarried()
+check("alchemy dropped (no transmute known): the transmute cooldown is dropped", mine().transmute is None, [k for k in mine().keys()])
+check("another character's saved cooldowns stay", g.DufforthTweaksHelperDB.cooldowns["Player-1-000B"].list.transmute is not None)
+check("days with one decimal, rounded down; under a day only hours (user, 2026-12-20: 'use 1.5d')",
+      [R.Brief(t) for t in (86400 * 1.5, 86400 * 2 - 60, 86400 * 4 + 3600, 86400 - 60)] == ["1.5d", "1.9d", "4d", "23h"],
+      [R.Brief(t) for t in (86400 * 1.5, 86400 * 2 - 60, 86400 * 4 + 3600, 86400 - 60)])
 
 sys.exit(1 if failed else 0)

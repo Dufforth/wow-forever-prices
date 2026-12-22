@@ -181,6 +181,7 @@ g.HOOKS["GameTooltip:OnTooltipSetItem"](GT)
 g.HOOKS["GameTooltip:OnTooltipSetItem"](GT)
 check("tooltip gets the lines once", len(GT.lines) >= 1 and GT.lines[1].startswith("Best: "), list(GT.lines.values()))
 n_once = len(GT.lines)
+check("nothing of ours is stored on the game's tooltip (R27)", lua.eval("(function() for k in pairs(GameTooltip) do if string.find(tostring(k), 'dufforth') then return k end end end)()") is None)
 g.HOOKS["GameTooltip:OnTooltipCleared"](GT)
 GT.lines = lua.table()
 GT.id = 6

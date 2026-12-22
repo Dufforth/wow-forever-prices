@@ -14,7 +14,7 @@ local function DB()
 end
 
 -- ---- Sorting: click a column title; again to reverse. Remembered in DufforthTweaksHelperDB.altsSort. ----
-T.SORTS = { name = true, cd = true, rested = true, auc = true }
+T.SORTS = { level = true, name = true, cd = true, rested = true, auc = true }
 
 function T.Sort()
     local s = DB().altsSort
@@ -45,6 +45,7 @@ end
 local function Value(row, key)
     local R = DufforthTweaksHelperRested
     if key == "name" then return (row.name or ""):lower() end
+    if key == "level" then return -(row.level or 0) end -- highest first
     if key == "cd" then
         local soonest
         for _, cd in ipairs(row.cds or {}) do soonest = math.min(soonest or cd.left, cd.left) end
@@ -139,6 +140,21 @@ function T.Counts(rows)
         for _, cd in ipairs(row.cds) do
             if cd.left <= 0 then out.ready = out.ready + 1; out.readyNames[row.name] = true end
         end
+    end
+    return out
+end
+
+-- Names for the table (user, 2026-12-20: "names is to wider"): when more than half of the characters share a first
+-- name, those rows show only the rest ("Dufforth Trader" -> "Trader"). Returns key -> short name; others stay whole.
+function T.ShortNames(rows)
+    local count, out = {}, {}
+    for _, row in ipairs(rows) do
+        local first = tostring(row.name or ""):match("^(%S+)%s+%S")
+        if first then count[first] = (count[first] or 0) + 1 end
+    end
+    for _, row in ipairs(rows) do
+        local first, rest = tostring(row.name or ""):match("^(%S+)%s+(.+)$")
+        if first and count[first] >= 2 and count[first] * 2 > #rows then out[row.key] = rest end
     end
     return out
 end

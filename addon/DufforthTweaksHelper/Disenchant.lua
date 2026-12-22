@@ -328,12 +328,15 @@ DufforthTweaksHelperDE.ItemFromID = ItemFromID
 
 local function ShiftDown() return IsShiftKeyDown and IsShiftKeyDown() and true or false end
 
+-- The item our lines are on, per tooltip. Kept here, not on the game's tooltip (R27).
+local shownOn = setmetatable({}, { __mode = "k" })
+
 local function AddLines(tooltip, id)
     local o = TooltipOptions()
     local lines = TooltipLines(ItemFromID(id), DufforthTweaksHelper and DufforthTweaksHelper.MarketName and DufforthTweaksHelper.MarketName() or "",
         DufforthTweaksHelperPrices, time(), EnchantingSkill(), { details = o.details, odds = o.odds, shift = o.shift, shiftDown = ShiftDown() })
     if not lines then return end
-    tooltip.dufforthDE = id
+    shownOn[tooltip] = id
     for _, line in ipairs(lines) do
         if line[2] then
             tooltip:AddDoubleLine(line[1], line[2], line[3], line[4], line[5], 1, 1, 1)
@@ -347,7 +350,7 @@ end
 local function AddToTooltip(tooltip, id)
     if not Enabled() or not tooltip or not id then return end
     if issecretvalue and issecretvalue(id) then return end
-    if tooltip.dufforthDE == id then return end -- some tooltips fire twice for one item
+    if shownOn[tooltip] == id then return end -- some tooltips fire twice for one item
     pcall(AddLines, tooltip, id) -- never break someone's tooltip
 end
 
@@ -375,7 +378,7 @@ end
 for _, name in ipairs(TOOLTIPS) do
     local tooltip = _G[name]
     if tooltip and tooltip.HookScript then
-        tooltip:HookScript("OnTooltipCleared", function(self) self.dufforthDE = nil end)
+        tooltip:HookScript("OnTooltipCleared", function(self) shownOn[self] = nil end)
     end
 end
 
@@ -386,8 +389,8 @@ if CreateFrame then
     watcher:SetScript("OnEvent", function()
         if not (Enabled() and TooltipOptions().shift and TooltipOptions().details) then return end
         local tip = GameTooltip
-        if tip and tip.IsShown and tip:IsShown() and tip.dufforthDE and tip.RefreshData then
-            tip.dufforthDE = nil
+        if tip and tip.IsShown and tip:IsShown() and shownOn[tip] and tip.RefreshData then
+            shownOn[tip] = nil
             pcall(tip.RefreshData, tip)
         end
     end)

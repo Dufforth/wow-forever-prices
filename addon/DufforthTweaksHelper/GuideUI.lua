@@ -346,18 +346,6 @@ function UI.AutoFly()
     if pick then UI.OfferFlight(pick, TaxiNodeName(pick)) end
 end
 
--- Ask before flying (user, 2026-11-15: "make me confirm if i want to fly when you are auto using the fly path"): a
--- Yes/No window on screen; Yes takes the flight (a click, so the game allows it).
-function UI.OfferFlight(index, name)
-    if not (StaticPopupDialogs and StaticPopup_Show) then return end
-    StaticPopupDialogs.DUFFORTH_GUIDE_FLY = StaticPopupDialogs.DUFFORTH_GUIDE_FLY or {
-        text = L["Guide: fly to %s?"], button1 = YES or L["Yes"], button2 = NO or L["No"],
-        OnAccept = function(_, data) if data and TakeTaxiNode then TakeTaxiNode(data) end end,
-        timeout = 0, whileDead = false, hideOnEscape = true, preferredIndex = 3,
-    }
-    StaticPopup_Show("DUFFORTH_GUIDE_FLY", name or "?", nil, index)
-end
-
 -- ---- Flight time left (user, 2026-11-15) ----
 -- TakeTaxiNode (yours or the guide's) starts a timer; while you're on the flight path the box says when you land, and
 -- each real flight's time is kept per route (DB().flightTimes["from|to"]) for the next estimate.

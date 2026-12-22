@@ -327,6 +327,17 @@ lua.execute("UNDER = CreateFrame('Frame'); DufforthTweaksHelperSpellValues:Build
 n = len(list(lua.eval("UNDER.children").values()))
 check("settings: the view builds, with no class list", n >= 6 and "Warrior" not in lua.eval("(function() local o = {} for _, c in ipairs(UNDER.children) do o[#o + 1] = tostring(rawget(c, 'text')) end return table.concat(o, ' ') end)()"), n)
 
+# The colour picker is opened through its own function only; nothing is written on it (R27).
+lua.execute("""
+PICKER = {}
+ColorPickerFrame = setmetatable({}, { __newindex = function(_, k) PICKER.wrote = k end, __index = { SetupColorPickerAndShow = function(_, info) PICKER.info = info end, GetColorRGB = function() return 0.1, 0.2, 0.3 end } })
+for _, c in ipairs(UNDER.children) do if rawget(c, "tex") and c.scripts and c.scripts.OnClick then SWATCH = SWATCH or c end end
+if SWATCH then SWATCH.scripts.OnClick(SWATCH) end
+""")
+check("colour picker: opens with its own function, no fields written", lua.eval("PICKER.info ~= nil and PICKER.info.swatchFunc ~= nil and PICKER.wrote == nil"), lua.eval("tostring(SWATCH) .. ' ' .. tostring(PICKER.wrote)"))
+lua.execute("PICKER = {}; getmetatable(ColorPickerFrame).__index.SetupColorPickerAndShow = nil; pcall(SWATCH.scripts.OnClick, SWATCH)")
+check("colour picker: without that function nothing is written either", lua.eval("PICKER.wrote == nil"), lua.eval("tostring(PICKER.wrote)"))
+
 # ---- Weapon abilities: every tooltip phrasing (user, 2026-12-08: "my holy strike said only do 4 damage where is
 # the weapon dmg? this for all spells weapon damage based should be reviwed") ----
 WEAPON_CASES = [

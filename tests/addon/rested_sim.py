@@ -161,18 +161,19 @@ check("alts table: reach from where the alt stood (10 + 50%, +5700 rested -> 11 
       alt.reach.level == 11 and int(alt.reach.pct * 100) == 21, (alt.reach.level, alt.reach.pct))
 cells = R.Cells(alt)
 check("cells: name and level", cells.name == "Alt" and cells.level == "10", (cells.name, cells.level))
-check("cells: short amount, bar half way to the cap, green", cells.rested == "5.7k" and cells.fill == 0.5
+check("cells: percent of a level, bar half way to the cap, green", cells.rested == "75%" and cells.fill == 0.5
       and cells.state == "good", (cells.rested, cells.fill, cells.state))
 check("cells: worth in levels (5700 of 7600 = 0.75)", cells.worth == "0.75 lvl", cells.worth)
 check("cells: resting in an inn or city", plain(cells.where) == "Inn", cells.where)
-check("cells: time until full", plain(cells.full) == "5d 0h", cells.full)
+check("cells: time until full", plain(cells.full) == "5d", cells.full)
 out = R.Cells(table[0])
 check("cells: an alt out in the world says so", plain(out.where) == "Out", out.where)
-check("cells: a full alt says Full", plain(out.full) == "Full" and out.state == "full" and out.full.startswith("|cffff60"), out.full)
+check("cells: a full alt says Full in purple, on a full bar", plain(out.full) == "Full" and out.rested == "Full" and out.state == "wasted"
+      and out.fill == 1 and out.full.startswith("|cffa335"), (out.full, out.rested, out.state, out.fill))
 lua.execute('DufforthTweaksHelperDB.rested.chars["Old-Realm"] = {name = "Old", level = 20, max = 23200, rested = 0, resting = true, at = NOW}')
 old = [r for r in R.TableRows(store, "Player-1-0001", g.NOW).values() if r.name == "Old"][0]
 check("cells: no rested is worth 0", R.Cells(old).worth == "0 lvl", R.Cells(old).worth)
-check("cells: no rested shows 0", R.Cells(old).rested == "0" and R.Cells(old).state == "low", R.Cells(old).rested)
+check("cells: no rested shows 0", R.Cells(old).rested == "0%" and R.Cells(old).state == "low", R.Cells(old).rested)
 check("cells: over a level spills into the next, 1.5 at most", R.Worth(lua.table_from({"pct": 1.5})) == "1.5 lvl" and R.Worth(lua.table_from({"pct": 1})) == "1 lvl")
 check("class icon: known class gets its picture square, unknown none",
       R.CLASS_COORDS.DRUID[1] == 0.75 and R.CLASS_COORDS.WARRIOR[1] == 0 and R.CLASS_COORDS.MAGE[1] == 0.25)
@@ -186,8 +187,8 @@ check("rows carry the class (alts from the save, you from the game)", {r.name: r
       and [r["class"] for r in rows_c if r.me] == ["WARRIOR"], {r.name: r["class"] for r in rows_c})
 check("short amounts", [R.Short(n) for n in (10, 2214, 45003, 162000)] == ["10", "2.2k", "45.0k", "162k"])
 check("big numbers get thousands separators", R.Thousands(1234567) == "1,234,567" and R.Thousands(999) == "999")
-check("hover text for a row has every value spelled out", "Rested XP: 5,700" in R.RowTip(alt) and "Rest lasts until level 11, 21% into it" in R.RowTip(alt),
-      R.RowTip(alt))
+check("hover text: labelled lines, percent and reach", "Rested\t" in R.RowTip(alt) and "75%" in R.RowTip(alt)
+      and "Lasts until\tlevel 11 (21%)" in R.RowTip(alt) and "Where\t" in R.RowTip(alt), R.RowTip(alt))
 
 # Mark alts about to reach the cap (user: "mark the ones that are about to reach the rested limit so i can
 # notice and login and consume it"): full now = rest is being wasted; full within a day = soon.
@@ -197,7 +198,7 @@ check("alert: more than a day away is not marked", R.Alert(24 * 3600 + 1) is Non
 check("cells: the full alt carries the full mark", out.alert == "full", out.alert)
 check("cells: an alt 5 days away has no mark", cells.alert is None, cells.alert)
 tip = R.RowTip(table[0])
-check("hover on a full alt says to log in and use it", "log in" in tip.lower(), tip)
+check("hover on a full alt says the rest is wasted", "wasted" in tip.lower(), tip)
 check("count of marked alts (not you) for the tab title", R.MarkedCount(store, "Player-1-0001", g.NOW) == 1,
       R.MarkedCount(store, "Player-1-0001", g.NOW))
 
@@ -268,6 +269,9 @@ DufforthTweaksHelperDB = { altsSort = { key = "rested" }, rested = { chars = {
 """)
 
 
+SHORT_NAMES = ("Ashson", "Bladeson", "Beta")  # the Testchar rows show only their last names
+
+
 def measure(window):
     items, _ = g.PANEL(window - 16, 430)
     items = [{"text": plain(i.text), "raw": i.text, "x": i.x, "y": i.y, "w": i.w, "font": "Small" if i.small else "",
@@ -289,9 +293,8 @@ for window in (420, 520, 900):
     check(f"window {window}: nothing cut", not cut, cut)
     check(f"window {window}: nothing overlaps", not overlap, overlap)
     names = [i["text"] for i in items if i["text"].startswith("Test")]
-    check(f"window {window}: soonest full first", names == ["Testalt Alpha", "Testchar Bladeson", "Testchar Beta",
-          "Testchar Ashson"], names)
-    colors = [i["raw"][:10] for i in items if re.match(r"[0-9]+d [0-9]+h$", i["text"])]
+    check(f"window {window}: soonest full first", names == ["Testalt Alpha"], names)  # the three Testchar rows show only their last names
+    colors = [i["raw"][:10] for i in items if re.match(r"[0-9.]+d$", i["text"])]
     # the narrowest window moves "Full in" to the hover (user, 2026-12-10: fit first, details in the hover)
     check(f"window {window}: Full in is coloured by state (83% green, 5% and 0% grey), or in the hover when narrow",
           (len(colors) == 4 and colors[0] == "|cff3fd151" and colors[2:] == ["|cff999999"] * 2) or (window == 420 and not colors), colors)
@@ -300,7 +303,7 @@ for window in (420, 520, 900):
 SCALE[0] = 1.25
 for window in (420, 520):
     items, cut, overlap = measure(window)
-    check(f"window {window}, bigger font: only names may be cut", all(t.startswith("Test") or t.startswith("No login") for t in cut), cut)
+    check(f"window {window}, bigger font: only names may be cut", all(t.startswith(("Test", "No login")) or t in SHORT_NAMES for t in cut), cut)
     check(f"window {window}, bigger font: nothing overlaps", not overlap, overlap)
 SCALE[0] = 1.0
 titles = [i["text"] for i in measure(520)[0]]
@@ -363,9 +366,9 @@ check("rows: ready first, then soonest", rows[0].left == 0 and rows[-1].left == 
 for window in (420, 520):
     items, cut, overlap = measure(window)
     texts = [i["text"] for i in items]
-    check(f"window {window}: cooldowns on the character's row, nothing overlapping (only a name may be cut)", not overlap and all(t.startswith("Test") for t in cut), (cut, overlap))
+    check(f"window {window}: cooldowns on the character's row, nothing overlapping (only a name may be cut)", not overlap and all(t.startswith("Test") or t in SHORT_NAMES for t in cut), (cut, overlap))
     check(f"window {window}: one row per character; the cooldowns are on it (Ready, and the wait in short form)",
-          "Ready" in texts and ("4d 1h" in texts or window == 420) and texts.count("Testchar Bladeson") == 1, texts)
+          "Ready" in texts and ("4d" in texts or window == 420) and texts.count("Bladeson") == 1, texts)
 # user, 2026-11-30: "the alt cooldown is not droping is not a counter is still displaying the same hour"
 lua.execute("""
 DufforthTweaksHelperDB.cooldowns = { ["Player-1-0002"] = { name = "Testchar Bladeson",
@@ -538,12 +541,12 @@ lua.execute("""DufforthTweaksHelperDB.cooldowns = { ["Player-1-0002"] = { name =
 items, cut, overlap, low = panel()
 texts = [i["text"] for i in items]
 check("rested, auctions and cooldowns together fit the default window, one row each", not cut and not overlap and low >= -430
-      and "Ready" in texts and "1d 0h" in texts and texts.count("Testalt Alpha") == 1, (cut, overlap, low, texts))
+      and "Ready" in texts and "1d" in texts and texts.count("Testalt Alpha") == 1, (cut, overlap, low, texts))
 lua.execute("DufforthTweaksHelperDB.cooldowns = nil")
 row = [r for r in A.Rows("Player-1-0001", g.NOW, True).values() if r.char == "Testalt Alpha"][0]
 tip = plain(A.RowTip(row, g.NOW))
-check("hover lists items with end or expiry time and the mail deadline", "Linen Cloth x5: expired at day " in tip
-      and "Pick up the mail before day " in tip and "Silverleaf: ends in 2h 0m" in tip, tip)
+check("hover: expired items, the pick-up deadline and what is still listed", "Expired\tLinen Cloth x5" in tip
+      and "Pick up by\tday " in tip and "Still listed\t1, next ends in 2h 0m" in tip, tip)
 lua.execute("NOW = NOW + 3600 + 1800")
 items = panel()[0]
 raw = {i["text"]: i["raw"] for i in items}

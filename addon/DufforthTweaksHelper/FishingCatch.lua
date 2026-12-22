@@ -306,10 +306,14 @@ function F.UpdateMark()
     if not plate then return F.HideMark() end
     if not mark then
         mark = CreateFrame("Frame", "DufforthTweaksHelperFishMark", UIParent)
-        mark:SetSize(28, 28); mark:SetFrameStrata("LOW")
+        mark:SetSize(44, 44); mark.size = 44; mark:SetFrameStrata("LOW")
         if mark.EnableMouse then mark:EnableMouse(false) end
         local tex = mark:CreateTexture(nil, "ARTWORK"); tex:SetAllPoints()
         tex:SetTexture("Interface\\AddOns\\DufforthTweaksHelper\\Media\\GuideIcon")
+        -- The same picture added on top of itself: brighter against dark water.
+        mark.glow = mark:CreateTexture(nil, "OVERLAY"); mark.glow:SetAllPoints()
+        mark.glow:SetTexture("Interface\\AddOns\\DufforthTweaksHelper\\Media\\GuideIcon")
+        mark.glow:SetBlendMode("ADD"); mark.glow:SetAlpha(0.6)
         local ag = mark.CreateAnimationGroup and mark:CreateAnimationGroup()
         local up = ag and ag.CreateAnimation and ag:CreateAnimation("Translation")
         if up then

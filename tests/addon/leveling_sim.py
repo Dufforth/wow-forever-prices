@@ -191,7 +191,7 @@ check("cooldown recipes (transmutes, Mooncloth) are never planned, even known an
 check("nor suggested for making a material", lua.eval("DufforthTweaksHelperLeveling.MakerOf(507, 2, 300)") is None)
 lua.execute("table.remove(DufforthTweaksHelperLevelRecipes); table.remove(DufforthTweaksHelperLevelRecipes)")
 
-# Green when the whole route is cheaper with it (user, 2026-11-29), while 1 craft in 4 still gives a point.
+# Green when the whole route is cheaper with it (user, 2026-11-29), while 1 craft in 8 still gives a point.
 # expensive gree recipes that is not leveling up to often").
 lua.execute("""KEEP = DufforthTweaksHelperLevelRecipes
 DufforthTweaksHelperLevelRecipes = {
@@ -232,6 +232,17 @@ DufforthTweaksHelperLevelRecipes = {
 }""")
 few = lua.eval("PLAN(1, 70, { unlearned = true, resale = false })")
 check("a cheaper recipe good for only a few points doesn't force two changes", few == "Steady 1-70", few)
+lua.execute("DufforthTweaksHelperLevelRecipes = KEEP")
+
+# Small saving, no change (user, 2026-12-20: "don't change recipes a lot if the saving is small"): a recipe stays while
+# it is green and still lands a point one try in eight, when the next recipe would cost about the same per point.
+lua.execute("""KEEP = DufforthTweaksHelperLevelRecipes
+DufforthTweaksHelperLevelRecipes = {
+  { 60, 2, 1, 20, 60, 800, 1, 0, "Old", "s", 0, { 1, 1 } },         -- 10c a try; chance 0.25 at 50, 0.175 at 53
+  { 61, 2, 1, 60, 80, 801, 1, 0, "Next", "s", 0, { 1, 8 } },        -- 80c a try, orange to 60
+}""")
+stay = lua.eval("PLAN(1, 53, { unlearned = true, resale = false })")
+check("a small saving doesn't change the recipe for the last few points", stay == "Old 1-53", stay)
 lua.execute("DufforthTweaksHelperLevelRecipes = KEEP")
 
 # Little gold to spend (user, 2026-11-29): a dear craft doesn't win for what the auction house would pay later.
@@ -464,7 +475,7 @@ lua.eval("PLAN(1, 60, { unlearned = true, resale = true })")
 names = [lua.eval(f"P.steps[{i}].recipe[9]") for i in range(1, lua.eval("#P.steps") + 1)]
 check("subcraft: the cheap recipe that makes a later material is a step of its own, before it is used", "Light" in names and "Uses" in names and names.index("Light") < names.index("Uses"), names)
 check("subcraft: the later step doesn't buy what the earlier one made",
-      lua.eval("(function() for _, s in ipairs(P.steps) do if s.recipe[9] == 'Uses' then return s.supplied and s.supplied[7] or 0 end end return 0 end)()") > 0)
+      lua.eval("(function() for _, s in ipairs(P.steps) do if s.recipe[9] == 'Uses' then return s.supplied and s.supplied[7] or (s.made and s.made[7] and 1) or 0 end end return 0 end)()") > 0)
 check("subcraft: the shopping list buys less of it", lua.eval("(function() for _, t in ipairs(DufforthTweaksHelperLeveling.ShoppingList(P)) do if t.id == 7 then return t.count end end return 0 end)()") == 0
       or lua.eval("(function() for _, t in ipairs(DufforthTweaksHelperLeveling.ShoppingList(P)) do if t.id == 7 then return t.count end end return 0 end)()") < 2 * lua.eval("(function() for _, s in ipairs(P.steps) do if s.recipe[9] == 'Uses' then return s.crafts end end end)()"))
 total_with = lua.eval("P.total")
@@ -761,7 +772,7 @@ check("vendor: stops when money runs out and says so", "ran out of money" in ui_
 # Clicking a material at the vendor finds it in the vendor window.
 ui_lua.execute("""
 MERCHANT_ITEMS_PER_PAGE = 10
-MerchantFrame = { page = 1 }
+MerchantFrame = { page = 1, open = true, IsShown = function(self) return self.open end }
 UPDATED = 0
 MerchantFrame_Update = function() UPDATED = UPDATED + 1 end
 for i = 1, 10 do _G["MerchantItem" .. i] = CreateFrame("Frame"); _G["MerchantItem" .. i].ItemButton = CreateFrame("Button") end
@@ -771,8 +782,8 @@ sold = [r for r in ui_lua.eval("ROWS()").values() if r.rowButton.shown]
 check("vendor: rows this vendor sells get a button", len(sold) > 0, len(sold))
 target = sold[-1]
 target.scripts.OnClick(target)
-check("vendor: clicking a material turns the vendor window to it", int(ui_lua.eval("UPDATED")) >= 1 and "each here" in ui_lua.eval("TEXTS()"), ui_lua.eval("PARENT.notice.text"))
-ui_lua.execute("MONEY = 10000000; EVENT('MERCHANT_CLOSED')")
+check("vendor: clicking a material finds it without redrawing the vendor window", int(ui_lua.eval("UPDATED")) == 0 and ui_lua.eval("MerchantFrame.page") == 1 and "each here" in ui_lua.eval("TEXTS()"), ui_lua.eval("PARENT.notice.text"))
+ui_lua.execute("MONEY = 10000000; MerchantFrame.open = false; EVENT('MERCHANT_CLOSED')")
 check("vendor: Buy goes away when the vendor closes", ui_lua.eval("PARENT.action.shown") is False)
 
 # The auction house: a Search button on every material row, opening the item by its ID.
@@ -1293,6 +1304,57 @@ check("spent: after crafting, the plan needs fewer of each material (the spent o
 ui_lua.execute("for _, t in ipairs((NEEDS())) do HAVE[t.id] = t.count end; DufforthTweaksHelperLeveling.Refresh()")
 check("spent: what is left in the bags covers what is left to craft", ui_lua.eval("COST()") == 0 and ui_lua.eval("ALLDONE()") is True)
 ui_lua.execute("C_Item = C_Item or {}; C_Item.GetItemCount = function() return 0 end; GetInboxNumItems = nil; GetInboxItem = nil")
+
+# Enchants: cast on the same item again and again, no product (profession 3 here so nothing above changes).
+lua.execute("""
+C_Spell = C_Spell or {}
+ENCHANT_ROWS = {
+  { 60, 3, 1, 100, 140, 0, 1, 0, "Cheap Enchant", "?", 0, { 1, 1 }, 6218 },
+  { 61, 3, 1, 100, 140, 601, 1, 10, "Expensive Wand", "s", 0, { 900, 5 } },
+}
+for _, r in ipairs(ENCHANT_ROWS) do table.insert(DufforthTweaksHelperLevelRecipes, r) end
+function PLAN3(known)
+  P = DufforthTweaksHelperLeveling.Plan(3, 40, 60, { spells = known, scanned = {} }, { unlearned = true, resale = true }, PRICES, "H", SOLD)
+  local out = {}
+  for _, s in ipairs(P.steps) do out[#out + 1] = s.recipe[9] .. " " .. s.from .. "-" .. s.to end
+  return table.concat(out, ", ")
+end
+""")
+plan = lua.eval("PLAN3({ [60] = true })")
+check("enchant: a cheap known one beats an expensive item craft", plan == "Cheap Enchant 40-60", plan)
+check("enchant: nothing to sell, so no sell advice", lua.eval("P.steps[1].sell") is None and lua.eval("P.steps[1].back") == 0)
+check("enchant: the gold lost is the materials", lua.eval("P.total") == lua.eval("P.steps[1].materials") and lua.eval("P.total") > 0, lua.eval("P.total"))
+plan = lua.eval("PLAN3({})")
+check("enchant: one with no known source is only used when you know it", plan == "Expensive Wand 40-60", plan)
+lua.execute("for _ = 1, #ENCHANT_ROWS do table.remove(DufforthTweaksHelperLevelRecipes) end")
+
+# The enchant on screen: its row says to cast it again and again, and the button only shows it in the game's window.
+ench = L.LuaRuntime(unpack_returned_tuples=True)
+for _loc in ("Locale.lua", "LocaleES.lua"): ench.execute((__import__("pathlib").Path(__file__).resolve().parents[2] / "addon" / "DufforthTweaksHelper" / _loc).read_text(encoding="utf-8"))
+ench.execute(MOCK)
+ench.execute(UI)
+for name in expand(("Core.lua", "Prices.lua", "Crafts.lua", "Disenchant.lua", "Crafting.lua", "LevelingData.lua", "Leveling.lua")):
+    ench.execute(source(name))
+ench.execute("""
+DufforthTweaksHelperLevelRecipes = { { 60, 9, 1, 100, 140, 0, 1, 0, "Cheap Enchant", "s", 0, { 2996, 1 }, 6218 } }
+C_Item = C_Item or {}; C_Item.GetItemCount = function() return 50 end
+C_Spell = C_Spell or {}; C_Spell.GetSpellTexture = function(id) return "spellicon" .. id end
+OPENED, CRAFTED = {}, {}
+C_TradeSkillUI = { GetRecipeInfo = function() return { learned = true, numAvailable = 50 } end,
+  CraftRecipe = function(id) CRAFTED[#CRAFTED + 1] = id end, OpenRecipe = function(id) OPENED[#OPENED + 1] = id end }
+DufforthTweaksHelperCrafting.Known().spells[60] = true
+DufforthTweaksHelperLeveling._.placeNow.tradeSkill = true
+DufforthTweaksHelperLeveling.BuildPanel(PARENT, 424); DufforthTweaksHelperLeveling.Refresh()
+""")
+text = ench.eval("TEXTS()")
+check("enchant UI: the step says to cast it on the same item again and again", "on the same item, again and again" in text and "gold lost" in text, text[:600])
+tip = ench.eval("(function() for _, f in ipairs(ROWS()) do if f.row.step then return HOVER(f) end end return '' end)()")
+check("enchant UI: the tooltip names the rod and says each cast replaces it", "each cast replaces the enchant" in tip and "Needs in your bags:" in tip, tip)
+step = "(function() local Lv = DufforthTweaksHelperLeveling._; return Lv.current.plan.steps[1] end)()"
+state = ench.eval("DufforthTweaksHelperLeveling._.EnchantCraftState(" + step + ", DufforthTweaksHelperLeveling._.FindOpenRecipe(60, 'Cheap Enchant'))")
+check("enchant UI: the button shows the enchant instead of casting it without a target", state.label == "Show" and state.enabled, state.label)
+state.run()
+check("enchant UI: a click opens it and casts nothing", int(ench.eval("#OPENED")) == 1 and int(ench.eval("#CRAFTED")) == 0)
 
 print(f"\n{len(fails)} failed" if fails else "\nall passed")
 sys.exit(1 if fails else 0)

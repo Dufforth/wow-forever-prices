@@ -110,7 +110,9 @@ check("the level-60 character with buffs has a row, flagged max", "Testchar One"
 check("rested cell of a max row says max", "max" in R.Cells(rows["Testchar One"]).rested, R.Cells(rows["Testchar One"]).rested)
 check("characters without buffs get no buff rows", len(W.For("Player-1-000C", g.NOW)) == 0 and "Testchar Two" in rows)
 tip = R.RowTip(rows["Testchar One"])
-check("hover lists the buff names", "Big Buff" in tip and "Second Buff" in tip, tip)
+check("row hover stays short: buffs have their own hover in the Buffs column", "Big Buff" not in tip and "none at max level" in tip, tip)
+names = [b.name for b in W.For("Player-1-000A", g.NOW).values()]
+check("the buff list (shown in the Buffs column) names both buffs", "Big Buff" in names and "Second Buff" in names, names)
 lua.execute("DufforthTweaksHelperWorldBuffs.Store().chars['Player-1-000A'].buffs[3] = { id = 1460, name = 'Arcane Intellect', left = 3000 }")
 check("an already saved class buff is not shown", len(W.For('Player-1-000A', g.NOW)) == 2)
 lua.execute("DufforthTweaksHelperWorldBuffs.Store().chars['Player-1-000A'].buffs[3] = nil")

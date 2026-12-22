@@ -457,42 +457,51 @@ local function When(t)
     return date and date("%b %d %H:%M", t) or tostring(t)
 end
 
+-- The Mail hover: what waits in the mail, by kind, the first pick-up deadline and what is still listed, as a few
+-- labelled lines (user, 2026-12-20: "some of them are showing to much information").
 function A.RowTip(row, now)
     local R = DufforthTweaksHelperRested
-    local lines = { row.char }
-    local function kind(n, color, text, by)
+    local lines = { R.TipRow(R.ClassName(row.char, row["class"]), L["Mail"]) }
+    local by
+    local function due(t) if t and (not by or t < by) then by = t end end
+    local function kind(n, color, label, text, t)
         if (n or 0) <= 0 then return end
-        lines[#lines + 1] = R.Paint(color, string.format(text, n))
-        if by then lines[#lines + 1] = string.format(L["   Pick up the mail before %s"], When(by)) end
+        lines[#lines + 1] = R.TipRow(label, R.Paint(color, string.format(text, n)))
+        due(t)
     end
-    kind(row.money, "good", L["Money in the mail: %d sales"], row.soldBy)
-    kind(row.expired, "full", L["Expired items in the mail: %d"], row.expiredBy)
-    kind(row.ended, "soon", L["Ended, not read yet (sold or expired): %d"])
-    kind(row.won, "good", L["Auctions won, in the mail: %d"], row.wonBy)
-    kind(row.outbid, "soon", L["Outbid, money back in the mail: %d"], row.outbidBy)
-    kind(row.cancelled, "soon", L["Cancelled auctions in the mail: %d"], row.cancelledBy)
-    if not row.known then
-        lines[#lines + 1] = L["Visit the AH on this character once"]
-    elseif #row.items == 0 then
-        lines[#lines + 1] = L["Nothing listed."]
-    end
-    for k = 1, math.min(12, #row.items) do
-        local e = row.items[k]
-        local what = (e.name or L["Unknown item"]) .. ((e.qty or 1) > 1 and (" x" .. e.qty) or "")
+    kind(row.money, "good", L["Money"], L["%d sales"], row.soldBy)
+    kind(row.won, "good", L["Won"], L["%d auctions"], row.wonBy)
+    kind(row.outbid, "soon", L["Outbid"], L["%d, money back"], row.outbidBy)
+    kind(row.cancelled, "soon", L["Cancelled"], L["%d auctions"], row.cancelledBy)
+    kind(row.ended, "soon", L["Ended"], L["%d, not read yet"])
+    local expired, listed, next = {}, 0, nil
+    for _, e in ipairs(row.items) do
         if A.IsExpired(e, now) then
-            lines[#lines + 1] = R.Paint("full", string.format(L["%s: expired at %s"], what, When(e.ends)))
-            if e.mailBy then
-                lines[#lines + 1] = string.format(L["   Pick up the mail before %s"], When(e.mailBy))
-            elseif e.collected then
-                lines[#lines + 1] = L["   Already taken from the mail"]
+            if not e.collected then
+                expired[#expired + 1] = (e.name or L["Unknown item"]) .. ((e.qty or 1) > 1 and (" x" .. e.qty) or "")
+                due(e.mailBy)
             end
         else
-            local text = string.format(L["%s: ends in %s"], what, R.Duration(e.ends - now))
-            lines[#lines + 1] = e.ends - now <= A.SOON and R.Paint("soon", text) or text
+            listed = listed + 1
+            if not next or e.ends < next then next = e.ends end
         end
     end
-    if #row.items > 12 then lines[#lines + 1] = string.format(L["and %d more"], #row.items - 12) end
-    if A.Waiting(row) then lines[#lines + 1] = L["Right-click: forget what is waiting (already picked up)."] end
+    if #expired > 0 then
+        local shown = table.concat(expired, ", ", 1, math.min(3, #expired))
+        if #expired > 3 then shown = shown .. string.format(L[" +%d more"], #expired - 3) end
+        lines[#lines + 1] = R.TipRow(L["Expired"], R.Paint("full", shown))
+    end
+    if by then lines[#lines + 1] = R.TipRow(L["Pick up by"], When(by)) end
+    if not row.known then
+        lines[#lines + 1] = R.Paint("low", L["Visit the AH on this character once"])
+    elseif listed > 0 then
+        local left = next - now
+        lines[#lines + 1] = R.TipRow(L["Still listed"], string.format(L["%d, next ends in %s"], listed,
+            left <= A.SOON and R.Paint("soon", R.Duration(left)) or R.Duration(left)))
+    elseif #lines == 1 then
+        lines[#lines + 1] = R.Paint("low", L["Nothing listed."])
+    end
+    if A.Waiting(row) then lines[#lines + 1] = R.TipNote(L["Right-click: already picked up"]) end
     return table.concat(lines, "\n")
 end
 

@@ -222,6 +222,7 @@ local function CraftState(step)
     if not found then
         return { label = L["Craft"], enabled = false, tip = { r[Lv.NAME] .. L[" isn't in the open window. Open your "] .. profession .. " window." } }
     end
+    if Lv.IsEnchant(r) then return Lv.EnchantCraftState(step, found) end
     local bags = Lv.CanMake(r)
     local available = math.max(found.available, bags)
     local count = found.once and math.min(1, available) or Leveling.CraftCount(step, available)

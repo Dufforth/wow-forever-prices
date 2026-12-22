@@ -90,6 +90,11 @@ def popups(game):
     run("DufforthTweaksHelperAutoDE.Toggle()")
     if game.lua.eval("DufforthTweaksHelperDEFrame ~= nil"):
         yield "Disenchant list", "DufforthTweaksHelperDEFrame"
+    # The vendor's quantity box, with its longest text (sold in bundles and cut short).
+    run("""local Lv = DufforthTweaksHelperLeveling._
+        Lv.ReadMerchant = function() return { [2320] = { index = 1, price = 12345678, bundle = 5, available = 3 } } end
+        Lv.OpenBuyBox(2320, 99999)""")
+    yield "Vendor quantity box", "DufforthTweaksHelperBuyBox"
 
 
 def removing(game):

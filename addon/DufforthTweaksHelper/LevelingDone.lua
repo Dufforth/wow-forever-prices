@@ -13,7 +13,7 @@ local Lv = Leveling._
 -- list: prices and what you know update, the recipes don't change, until the target is reached or you ask for a new plan.
 
 local function Signature(options, rank, target)
-    return table.concat({ options.unlearned and 1 or 0, options.resale and 1 or 0, options.travel and 1 or 0, rank and 1 or 0, target }, ":")
+    return table.concat({ options.unlearned and 1 or 0, options.resale and 1 or 0, options.travel and 1 or 0, rank and 1 or 0, target, "g1" }, ":") -- g1: green recipes last longer (4.39.1), plan once more
 end
 
 function Lv.LockKey(chosen)

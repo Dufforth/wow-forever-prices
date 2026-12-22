@@ -73,13 +73,17 @@ function R.Duration(s)
     return string.format("%dm", m)
 end
 
--- The short form for table cells (user, 2026-12-10): minutes up to 99, then only hours, then days and hours.
+-- The short form for table cells (user, 2026-12-10): minutes up to 99, then only hours, then days with one decimal,
+-- rounded down ("1.5d", "2d") so the cooldown column stays narrow (user, 2026-12-20: "if is more than 24 hours use
+-- 1.5d and swap to hours when reach 24hours left").
 function R.Brief(s)
     s = math.max(0, math.floor(s))
     local m, h = math.floor(s / 60), math.floor(s / 3600)
     if m < 100 then return string.format("%dm", m) end
     if h < 24 then return string.format("%dh", h) end
-    return string.format("%dd %dh", math.floor(h / 24), h % 24)
+    local tenths = math.floor(s / 8640)
+    if tenths % 10 == 0 then return string.format("%dd", tenths / 10) end
+    return string.format("%d.%dd", math.floor(tenths / 10), tenths % 10)
 end
 
 -- A running countdown: "1d 17:51:09", "1:05:09".
@@ -321,9 +325,12 @@ function R.SetClassIcon(tex, class)
     tex:SetTexture(R.CLASS_ICONS); tex:SetTexCoord(c[1], c[2], c[3], c[4]); tex:Show()
 end
 
--- How much a row asks for attention: full (wasted), soon (a day), good (a third of the cap or more), low.
-R.GOOD_FILL = 1 / 3
-R.COLORS = { full = { 1, 0.38, 0.38 }, soon = { 1, 0.82, 0 }, good = { 0.25, 0.82, 0.32 }, low = { 0.6, 0.6, 0.6 } }
+-- How much a row asks for attention (user, 2026-12-20: "have to be red when is 1 day left and at max showed in a
+-- different way that i notice"): wasted (purple, full: rest is lost), urgent (red, full within a day), level (gold, a
+-- level or more saved), good (green, half a level or more), low (grey). full/soon/good/low stay for other tabs' text.
+R.GOOD_PCT = 0.5
+R.COLORS = { full = { 1, 0.38, 0.38 }, soon = { 1, 0.82, 0 }, good = { 0.25, 0.82, 0.32 }, low = { 0.6, 0.6, 0.6 },
+    wasted = { 0.64, 0.21, 0.93 }, urgent = { 1, 0.38, 0.38 }, level = { 1, 0.82, 0 } }
 
 function R.Fill(row)
     local cap = R.Cap(row.max or 0)
@@ -332,10 +339,20 @@ function R.Fill(row)
 end
 
 function R.State(row)
-    return R.Alert(row.left) or (R.Fill(row) >= R.GOOD_FILL and "good" or "low")
+    local alert = R.Alert(row.left)
+    if alert == "full" then return "wasted" end
+    if alert == "soon" then return "urgent" end
+    local pct = row.pct or 0
+    return (pct >= 1 and "level") or (pct >= R.GOOD_PCT and "good") or "low"
 end
 
--- "10", "2.2k", "162k": the exact amount is in the row's hover.
+-- "87%": the rested XP as a part of the current level; 150% is the most (user, 2026-12-20: "i do prefer see
+-- percentage not numbers like 100% of a level").
+function R.Percent(row)
+    return string.format("%d%%", math.floor((row.pct or 0) * 100 + 0.5))
+end
+
+-- "10", "2.2k", "162k".
 function R.Short(n)
     n = math.floor((n or 0) + 0.5)
     if n < 1000 then return tostring(n) end
@@ -362,50 +379,48 @@ function R.Cells(row)
     end
     return {
         class = "", name = row.name, level = tostring(row.level),
-        rested = R.Short(row.rested),
+        rested = state == "wasted" and L["Full"] or R.Percent(row),
         worth = R.Worth(row),
         where = row.resting and R.Paint("good", L["Inn"]) or R.Paint("low", L["Out"]),
         full = R.Paint(state, row.left <= 0 and L["Full"] or R.Brief(row.left)),
-        fill = R.Fill(row), state = state, alert = R.Alert(row.left),
+        fill = state == "wasted" and 1 or R.Fill(row), state = state, alert = R.Alert(row.left), resting = row.resting,
     }
 end
 
+-- A character's name in its class colour.
+function R.ClassName(name, class)
+    local c = class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
+    return c and c.colorStr and ("|c" .. c.colorStr .. name .. "|r") or name
+end
+
+-- The row's hover: a title and a few labelled lines (user, 2026-12-20: "tooltips doesnt have any format color ... some
+-- of them are showing to much information"). Buffs have their own hover; the rules note is gone.
 function R.RowTip(row)
-    local lines = { string.format(L["%s, level %d"], row.name, row.level) }
-    if row.me then lines[#lines + 1] = L["The character you are playing."] end
-    local W = DufforthTweaksHelperWorldBuffs
-    local buffLines = W and row.buffs and #row.buffs > 0 and W.Lines(row.buffs, R.Duration) or nil
+    local lines = { R.TipRow(R.ClassName(row.name, row["class"]), string.format(L["Level %d"], row.level or 0)) }
     if row.maxed then
-        lines[#lines + 1] = L["Level 60: no rested XP to track."]
-        if buffLines then for _, line in ipairs(buffLines) do lines[#lines + 1] = line end end
+        lines[#lines + 1] = R.TipRow(L["Rested"], R.Paint("low", L["none at max level"]))
         return table.concat(lines, "\n")
     end
-    lines[#lines + 1] = string.format(L["Rested XP: %s (%d%% of a level)"], R.Thousands(row.rested or 0),
-        math.floor((row.pct or 0) * 100 + 0.5))
-    if not row.reach then
-        lines[#lines + 1] = L["Reach unknown: log in once with this version to save where you are in the level."]
-    elseif row.reach.capped then
-        lines[#lines + 1] = L["Rest lasts until level 60"]
+    local state = R.State(row)
+    lines[#lines + 1] = R.TipRow(L["Rested"], R.Paint(state, R.Percent(row)) .. " " .. L["of a level"])
+    if state == "wasted" then
+        lines[#lines + 1] = R.TipRow(L["Full in"], R.Paint("wasted", L["full now, rest is wasted"]))
+    elseif state == "urgent" then
+        lines[#lines + 1] = R.TipRow(L["Full in"], R.Paint("urgent", string.format(L["%s - log in soon"], R.Duration(row.left))))
     else
-        lines[#lines + 1] = string.format(L["Rest lasts until level %d, %d%% into it"], row.reach.level,
-            math.floor(row.reach.pct * 100))
+        lines[#lines + 1] = R.TipRow(L["Full in"], R.Duration(row.left))
     end
-    lines[#lines + 1] = L["Worth"] .. ": " .. R.Worth(row)
-    lines[#lines + 1] = row.resting and L["Resting in an inn or city."]
-        or L["Outside an inn or city: rest fills 4x slower."]
-    local alert = R.Alert(row.left)
-    if alert == "full" then
-        lines[#lines + 1] = L["|cffff6060Full: rest is being wasted. Log in and use it.|r"]
-    elseif alert == "soon" then
-        lines[#lines + 1] = string.format(L["|cffffd100Full in %s: log in soon and use it.|r"], R.Duration(row.left))
-    else
-        lines[#lines + 1] = string.format(L["Full in %s"], R.Duration(row.left))
+    local reach = not row.reach and R.Paint("low", L["log in once to know"])
+        or row.reach.capped and string.format(L["level %d"], R.MAX_LEVEL)
+        or string.format(L["level %d (%d%%)"], row.reach.level, math.floor(row.reach.pct * 100))
+    lines[#lines + 1] = R.TipRow(L["Lasts until"], reach)
+    lines[#lines + 1] = R.TipRow(L["Where"], row.resting and R.Paint("good", L["Inn (fills fast)"])
+        or R.Paint("low", L["Outside (4x slower)"]))
+    if row.me then
+        lines[#lines + 1] = R.TipRow(L["Last seen"], L["playing now"])
+    elseif row.at and time then
+        lines[#lines + 1] = R.TipRow(L["Last seen"], string.format(L["%s ago"], R.Duration(math.max(0, time() - row.at))))
     end
-    if not row.me and row.at and time then
-        lines[#lines + 1] = string.format(L["Saved %s ago, when it logged out."], R.Duration(math.max(0, time() - row.at)))
-    end
-    if buffLines then for _, line in ipairs(buffLines) do lines[#lines + 1] = line end end
-    lines[#lines + 1] = L["Estimates with Classic rules: 5% of a level per 8 hours rested, 1.5 levels at most."]
     return table.concat(lines, "\n")
 end
 
@@ -454,10 +469,29 @@ local function Line(parent, font, x, y, w, justify)
     return t
 end
 
+-- One formatted hover for the Alts tab (user, 2026-12-20: "tooltips doesnt have any format color"). The text stays a
+-- plain string: line 1 is the gold title, a line "label<TAB>value" is a grey label with a white value on the right,
+-- any other line is white text. Colour codes inside a value or a title win over these colours.
+local SEP = "\t"
+function R.TipRow(label, value) return label .. SEP .. (value or "") end
+function R.TipNote(text) return R.Paint("low", text) end
+
 local function Tip(owner, text)
-    if not text or not GameTooltip then return end
+    if not text or text == "" or not GameTooltip then return end
     GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
-    GameTooltip:SetText(text, 1, 1, 1, 1, true)
+    local n = 0
+    for line in (text .. "\n"):gmatch("(.-)\n") do
+        n = n + 1
+        local left, right = line:match("^(.-)" .. SEP .. "(.*)$")
+        if n == 1 then
+            if left then GameTooltip:AddDoubleLine(left, right, 1, 0.82, 0, 0.6, 0.6, 0.6)
+            else GameTooltip:AddLine(line, 1, 0.82, 0, true) end
+        elseif left then
+            GameTooltip:AddDoubleLine(left, right, 0.6, 0.6, 0.6, 1, 1, 1)
+        else
+            GameTooltip:AddLine(line, 1, 1, 1, true)
+        end
+    end
     GameTooltip:Show()
 end
 

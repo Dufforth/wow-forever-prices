@@ -150,10 +150,16 @@ local function Knows(id)
 end
 
 -- Without the profession window: known recipes' spells and the Salt Shaker in your bags or bank.
+-- A profession dropped or the Salt Shaker gone: its saved cooldown goes too (user, 2026-12-20: "i change profesion
+-- with druid i dont have salt shaker anymore"). Only when the game can tell; never on a guess.
 function C.ScanCarried()
+    local canTell = IsPlayerSpell or IsSpellKnown
+    local mine = Mine()
     if Knows(C.MOONCLOTH) then
         local left = SpellLeft(C.MOONCLOTH)
         if left then C.Set("mooncloth", left) end
+    elseif canTell then
+        mine.mooncloth = nil
     end
     local wait, known = nil, {}
     for _, id in ipairs(C.TRANSMUTES) do
@@ -164,8 +170,17 @@ function C.ScanCarried()
         end
     end
     if wait then C.Set("transmute", wait) end
+    if canTell and #known == 0 then mine.transmute = nil end
     Remember(nil, known)
-    local count = C_Item and C_Item.GetItemCount and C_Item.GetItemCount(C.SALT_ITEM, true)
+    local count = Plain(C_Item and C_Item.GetItemCount and C_Item.GetItemCount(C.SALT_ITEM, true))
+    -- the profession list decides, not the item: a shaker kept in the bags after dropping Leatherworking is no
+    -- cooldown (user, 2026-12-20: "I DONT HAVE THAT PROFESION ANYMORE"). An empty list may be the game not ready yet.
+    local profs = DufforthTweaksHelper and DufforthTweaksHelper.Professions and DufforthTweaksHelper.Professions()
+    local has = profs and next(profs) and profs
+    if has and not has.Leatherworking then count = 0 end
+    if has and not has.Alchemy then mine.transmute = nil end
+    if has and not has.Tailoring then mine.mooncloth = nil end
+    if count == 0 then mine.salt = nil end
     if count and count > 0 then
         local get = (C_Container and C_Container.GetItemCooldown) or (C_Item and C_Item.GetItemCooldown)
         if get then
@@ -262,14 +277,16 @@ function C.Action(row)
     return a
 end
 
-local function MatLines(a, lines)
-    if a.name then lines[#lines + 1] = a.name end
+-- One hover row per material: "Thorium Bar   0/1", red while short (user, 2026-12-20: hovers as labelled lines).
+local function MatLines(a, lines, title)
+    local R = DufforthTweaksHelperRested
+    if a.name and a.name ~= title then -- nothing repeated: the title often is the recipe already
+        lines[#lines + 1] = R.TipRow(L["Makes"], a.name) end
     for _, m in ipairs(a.mats) do
-        lines[#lines + 1] = string.format("%s%s: %d/%d|r", m.have >= m.need and "|cff40d040" or "|cffff5555",
-            ItemName(m.id), m.have, m.need)
+        lines[#lines + 1] = R.TipRow(ItemName(m.id), R.Paint(m.have >= m.need and "good" or "full",
+            string.format("%d/%d", m.have, m.need)))
     end
-    if a.note then lines[#lines + 1] = a.note end
-    lines[#lines + 1] = L["Materials in your bags. Recipe from the addon's data, not checked in game."]
+    if a.note then lines[#lines + 1] = R.TipNote(a.note) end
 end
 
 local function Say(text)
@@ -423,26 +440,29 @@ function C.SlotText(cd, a)
     return R.Paint(cd.left <= R.SOON_SECONDS and "soon" or "low", R.Brief(cd.left))
 end
 
--- The hover of a cooldown's slot: exact time, what it needs and what a click does.
+-- The hover of a cooldown's slot: the cooldown as the title, when it is ready, the materials and what a click does.
 function C.SlotTip(cd, a)
     local R = DufforthTweaksHelperRested
-    local lines = { cd.char .. ": " .. (cd.label or cd.what) }
-    lines[#lines + 1] = cd.left <= 0 and (cd.me and L["Ready now."] or L["Ready now: log in and use it."])
-        or string.format(L["Ready in %s"], R.Clock(cd.left))
-    if cd.seen then lines[#lines + 1] = string.format(L["Last checked %s ago."], R.Duration(math.max(0, Now() - cd.seen))) end
-    if a then MatLines(a, lines) end
+    local lines = { R.TipRow(cd.label or cd.what, cd.char) }
+    if cd.left <= 0 then
+        lines[#lines + 1] = R.TipRow(L["Ready"], R.Paint("good", cd.me and L["now"] or L["now - log in and use it"]))
+    else
+        lines[#lines + 1] = R.TipRow(L["Ready in"], R.Paint(cd.left <= R.SOON_SECONDS and "soon" or "low", R.Duration(cd.left)))
+    end
+    if a then MatLines(a, lines, cd.label or cd.what) end
     if a and a.kind == "search" and not Auctionator1() then
         local missing = Missing(a)
         if missing and #missing > 1 then
             local i = StepOf(a, #missing)
-            table.insert(lines, 2, string.format(L["Next click searches %d/%d: %s"], i, #missing, missing[i].name))
+            lines[#lines + 1] = R.TipRow(string.format(L["Next search %d/%d"], i, #missing), missing[i].name)
         end
     end
     if a and a.kind then
-        lines[#lines + 1] = a.kind == "craft" and L["Click: craft it (open the profession window first)."]
-            or a.kind == "search" and L["Click: search the auction house for what is missing. Nothing is bought."]
-            or L["Click: use the Salt Shaker."]
+        lines[#lines + 1] = R.Paint("good", a.kind == "craft" and L["Click: craft it (profession window open)"]
+            or a.kind == "search" and L["Click: search the AH for what is missing"]
+            or L["Click: use the Salt Shaker"])
     end
+    if cd.seen then lines[#lines + 1] = R.TipNote(string.format(L["Checked %s ago"], R.Duration(math.max(0, Now() - cd.seen)))) end
     return table.concat(lines, "\n")
 end
 

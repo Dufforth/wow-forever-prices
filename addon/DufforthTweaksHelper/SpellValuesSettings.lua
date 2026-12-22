@@ -62,16 +62,9 @@ local function PickColor(key, swatch)
         apply(r, g, b)
     end
     local function cancel() apply(old[1], old[2], old[3]) end
-    if not ColorPickerFrame then return end
-    if ColorPickerFrame.SetupColorPickerAndShow then
-        ColorPickerFrame:SetupColorPickerAndShow({ r = c[1], g = c[2], b = c[3], hasOpacity = false,
-            swatchFunc = current, cancelFunc = cancel })
-        return
-    end
-    ColorPickerFrame.func, ColorPickerFrame.cancelFunc, ColorPickerFrame.hasOpacity = current, cancel, false
-    ColorPickerFrame.previousValues = old
-    if ColorPickerFrame.SetColorRGB then ColorPickerFrame:SetColorRGB(c[1], c[2], c[3]) end
-    if ShowUIPanel then ShowUIPanel(ColorPickerFrame) else ColorPickerFrame:Show() end
+    if not (ColorPickerFrame and ColorPickerFrame.SetupColorPickerAndShow) then return end
+    ColorPickerFrame:SetupColorPickerAndShow({ r = c[1], g = c[2], b = c[3], hasOpacity = false,
+        swatchFunc = current, cancelFunc = cancel })
 end
 
 local function Swatch(parent, x, y, key, tip)
